@@ -52,14 +52,13 @@ vec4 getVisibility() {
     float visibility = 0.0;
     vec3 lighting = vec3(0.0);
     vec2 frontBackHorizon = vec2(0.0);
-    vec2 aspect = vec2(1.0 / camera.aspectRatio, 1.0);
     float depth = textureLod(sampler2D(depthMap, samplerNearest), fragUV, 0).x;
     vec3 position = viewSpacePosition(fragUV, depth, camera.invProj);
     vec3 cameraPos = normalize(-position);
     vec3 normal = reconstructViewSpaceNormalCS(depthMap, samplerNearest, fragUV, camera.invProj);
 
     float sliceRotation = TwoPI / float(sliceCount);
-    float sampleScale = (sampleRadius * camera.proj[0][0]) / position.z;
+    vec2 sampleScale = (0.5 * sampleRadius * vec2(camera.proj[0][0], camera.proj[1][1])) / position.z;
     float sampleOffset = 0.01;
     float jitter = randf(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y)) - 0.5;
 
@@ -76,11 +75,11 @@ vec4 getVisibility() {
 
         float signN = sign(dot(orthoDirection, projNormal));
         float cosN = clamp(dot(projNormal, cameraPos) / projLength, 0.0, 1.0);
-        float n = signN * acos(cosN);
+        float n = -signN * acos(cosN);
 
         for (uint currentSample = 0u; currentSample < sampleCount; currentSample++) {
             float sampleStep = (float(currentSample) + jitter) / float(sampleCount) + sampleOffset;
-            vec2 sampleUV = fragUV + sampleStep * sampleScale * vec2(omega.x, -omega.y) * aspect;
+            vec2 sampleUV = fragUV + sampleStep * sampleScale * vec2(omega.x, -omega.y);
             float sampleDepth = textureLod(sampler2D(depthMap, samplerNearest), sampleUV, 0).x;
             vec3 samplePosition = viewSpacePosition(sampleUV, sampleDepth, camera.invProj);
             vec3 sampleDistance = samplePosition - position;
@@ -90,8 +89,8 @@ vec4 getVisibility() {
             frontBackHorizon.x = dot(sampleHorizon, cameraPos);
             frontBackHorizon.y = dot(normalize(sampleDistance - cameraPos * hitThickness), cameraPos);
 
-            frontBackHorizon = acos(frontBackHorizon);
-            frontBackHorizon = clamp((frontBackHorizon + n + HalfPI) / PI, 0.0, 1.0);
+            frontBackHorizon = acos(clamp(frontBackHorizon, -1.0, 1.0));
+            frontBackHorizon = clamp((frontBackHorizon + n + HalfPI - 0.015) / PI, 0.0, 1.0);
 
             uint indirect = updateSectors(frontBackHorizon.x, frontBackHorizon.y, 0u);
 
@@ -105,7 +104,7 @@ vec4 getVisibility() {
 
             occlusion |= indirect;
         }
-        visibility += 1.0 - float(bitCount(occlusion)) / float(sectorCount);
+        visibility += clamp(1.0 - float(bitCount(occlusion)) / (float(sectorCount) * 0.5), 0.0, 1.0);
     }
 
     visibility /= float(sliceCount);
