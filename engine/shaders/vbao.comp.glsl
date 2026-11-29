@@ -23,6 +23,8 @@ layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 3) uniform texture2D viewSp
 // Which is adapted from "Screen Space Indirect Lighting with Visibility Bitmask" by Olivier Therrien, et al.
 // https://cdrinmatane.github.io/posts/cgspotlight-slides/
 // https://cdrinmatane.github.io/posts/ssaovb-code/
+// https://github.com/GameTechDev/XeGTAO#sample-distribution
+// https://github.com/bevyengine/bevy/blob/main/crates/bevy_pbr/src/ssao/ssao.wesl
 
 layout(push_constant, std430) uniform SSAOKernel {
     uint sampleCount;
@@ -51,7 +53,8 @@ uint horizonLoop(bool forward, vec2 rayOrigin, vec2 rayDir, vec3 viewSpacePos, v
     vec3 lighting = vec3(0.0);
 
     for (uint currentSample = 0u; currentSample < sampleCount; currentSample++) {
-        float t = (float(currentSample) + jitter) / float(sampleCount) + sampleOffset;
+        float sampleNoise = fract(jitter + float(currentSample) * 0.6180339887498948482);
+        float t = (float(currentSample) + sampleNoise) / float(sampleCount) + sampleOffset;
 
         vec2 sampleUV = rayOrigin + t * rayDir * sideDir;
         sampleUV = snapToTexel(sampleUV, depthMapSize);
@@ -75,7 +78,7 @@ uint horizonLoop(bool forward, vec2 rayOrigin, vec2 rayDir, vec3 viewSpacePos, v
             0.0, 1.0
         );
 
-        // TODO: Could add a toggle to use GTAO instead. It's 95% the same thing.
+        // TODO: Could add a toggle to use GTAO instead. It's 95% the same code.
 
         uint indirect = updateSectors(
             min(frontBackHorizon.x, frontBackHorizon.y),
@@ -115,14 +118,16 @@ vec4 getVisibility() {
     float sliceRotation = PI / float(sliceCount);
 
     vec2 sampleScale = (0.5 * sampleRadius * vec2(camera.proj[0][0], camera.proj[1][1])) / position.z;
-    float jitter = randf(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y)) - 0.5;
+    float noise = randf(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y));
 
     // We create a circle orthogonal to our view vector (fragment -> camera direction) on our frag position.
     // Turn it into slices. Each slice is a ray outwards.
     // We build a plane on that ray. (view vector x ray)
 
     for (uint slice = 0u; slice < sliceCount; slice++) {
-        float phi = sliceRotation * (float(slice) + jitter);
+        float sliceNoise = fract(noise + float(slice) * 0.6180339887498948482);
+
+        float phi = sliceRotation * (float(slice) + sliceNoise);
         vec2 omega = vec2(cos(phi), sin(phi));
         vec3 direction = vec3(omega.x, omega.y, 0.0);
         vec3 slicePlaneNormal = normalize(cross(direction, revViewDir));
@@ -138,8 +143,8 @@ vec4 getVisibility() {
         vec3 lightingForward;
         vec3 lightingBackward;
         uint occlusion = 0u;
-        occlusion |= horizonLoop(true, fragUV, rayDir, position, normal, revViewDir, jitter, n, occlusion, depthMapSize, lightingForward);
-        occlusion |= horizonLoop(false, fragUV, rayDir, position, normal, revViewDir, jitter, n, occlusion, depthMapSize, lightingBackward);
+        occlusion |= horizonLoop(true, fragUV, rayDir, position, normal, revViewDir, sliceNoise, n, occlusion, depthMapSize, lightingForward);
+        occlusion |= horizonLoop(false, fragUV, rayDir, position, normal, revViewDir, sliceNoise, n, occlusion, depthMapSize, lightingBackward);
         lighting += lightingForward;
         lighting += lightingBackward;
 

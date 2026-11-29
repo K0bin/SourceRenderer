@@ -73,6 +73,10 @@ impl VbaoPass {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
 
+        // TODO:
+        // - Consider using linearized depth so we can interpolate linearly (don't want to)
+        // - Build depth mips as an optimization
+
         let color_srv = pass_params.resources.access_view(
             cmd_buffer,
             color_name,
