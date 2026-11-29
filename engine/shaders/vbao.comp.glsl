@@ -37,78 +37,117 @@ float randf(int x, int y) {
 
 // https://cdrinmatane.github.io/posts/ssaovb-code/
 const uint sectorCount = 32u;
-uint updateSectors(float minHorizon, float maxHorizon, uint outBitfield) {
-    uint startBit = uint(minHorizon * float(sectorCount));
+uint updateSectors(float minHorizon, float maxHorizon) {
+    uint startBit = min(uint(minHorizon * float(sectorCount)), 31u);
     uint horizonAngle = uint(ceil((maxHorizon - minHorizon) * float(sectorCount)));
     uint angleBit = horizonAngle > 0u ? uint(0xFFFFFFFFu >> (sectorCount - horizonAngle)) : 0u;
-    uint currentBitfield = angleBit << startBit;
-    return outBitfield | currentBitfield;
+    return angleBit << startBit;
+}
+
+uint horizonLoop(bool forward, vec2 rayOrigin, vec2 rayDir, vec3 viewSpacePos, vec3 viewSpaceNormal, vec3 revViewDir, float jitter, float n, uint occlusion, uvec2 depthMapSize, out vec3 lightingOut) {
+    const float sampleOffset = 0.01;
+    float sideDir = 1.0 - float(!forward) * 2.0;
+    vec3 lighting = vec3(0.0);
+
+    for (uint currentSample = 0u; currentSample < sampleCount; currentSample++) {
+        float t = (float(currentSample) + jitter) / float(sampleCount) + sampleOffset;
+
+        vec2 sampleUV = rayOrigin + t * rayDir * sideDir;
+        sampleUV = snapToTexel(sampleUV, depthMapSize);
+
+        float sampleDepth = texture(sampler2D(depthMap, samplerNearest), sampleUV, 0).x;
+        vec3 sampleViewSpacePosition = viewSpacePosition(sampleUV, sampleDepth, camera.invProj);
+        vec3 sampleDistance = sampleViewSpacePosition - viewSpacePos;
+        float sampleLength = max(length(sampleDistance), 1e-5);
+        vec3 sampleDistanceNormalized = sampleDistance / sampleLength;
+        vec3 sampleDistanceBackface = sampleDistance - revViewDir * hitThickness;
+
+        vec2 frontBackHorizon;
+        frontBackHorizon = vec2(
+            dot(sampleDistanceNormalized, revViewDir),
+            dot(normalize(sampleDistanceBackface), revViewDir)
+        );
+
+        frontBackHorizon = acos(clamp(frontBackHorizon, -1.0, 1.0));
+        frontBackHorizon = clamp(
+            (sideDir * -frontBackHorizon - n + HalfPI) / PI,
+            0.0, 1.0
+        );
+
+        // TODO: Could add a toggle to use GTAO instead. It's 95% the same thing.
+
+        uint indirect = updateSectors(
+            min(frontBackHorizon.x, frontBackHorizon.y),
+            max(frontBackHorizon.x, frontBackHorizon.y)
+        );
+
+        #ifndef VBAO_VISIBILITY_ONLY
+        vec3 sampleNormal = reconstructViewSpaceNormalCS(depthMap, samplerNearest, sampleUV, camera.invProj);
+        vec3 sampleLight = textureLod(sampler2D(shadedColor, samplerLinear), sampleUV, 0).rgb;
+        lighting += (float(bitCount(indirect & ~occlusion)) / float(sectorCount)) * sampleLight
+            * clamp(dot(viewSpaceNormal, sampleDistanceNormalized), 0.0, 1.0)
+            * clamp(dot(sampleNormal, -sampleDistanceNormalized), 0.0, 1.0);
+        #endif
+
+        occlusion |= indirect;
+    }
+
+    lightingOut = lighting;
+    return occlusion;
 }
 
 // get indirect lighting and ambient occlusion
 vec4 getVisibility() {
     vec2 fragUV = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imageSize(outputTexture));
+    uvec2 depthMapSize = uvec2(textureSize(sampler2D(depthMap, samplerNearest), 0));
+
+    fragUV = snapToTexel(fragUV, depthMapSize);
 
     float visibility = 0.0;
     vec3 lighting = vec3(0.0);
-    vec2 frontBackHorizon = vec2(0.0);
-    float depth = textureLod(sampler2D(depthMap, samplerNearest), fragUV, 0).x;
+    float depth = texture(sampler2D(depthMap, samplerNearest), fragUV, 0).x;
     vec3 position = viewSpacePosition(fragUV, depth, camera.invProj);
-    vec3 cameraPos = normalize(-position);
+    vec3 revViewDir = normalize(-position); // view vector, surface -> camera
     vec3 normal = reconstructViewSpaceNormalCS(depthMap, samplerNearest, fragUV, camera.invProj);
 
-    float sliceRotation = TwoPI / float(sliceCount);
+    // 180° / slice count. We check both sides to avoid recomputing a bunch of stuff, so we only need 180° instead of 360°
+    float sliceRotation = PI / float(sliceCount);
+
     vec2 sampleScale = (0.5 * sampleRadius * vec2(camera.proj[0][0], camera.proj[1][1])) / position.z;
-    float sampleOffset = 0.01;
     float jitter = randf(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y)) - 0.5;
 
-    for (uint slice = 0u; slice < sliceCount; slice++) {
-        uint occlusion = 0u;
+    // We create a circle orthogonal to our view vector (fragment -> camera direction) on our frag position.
+    // Turn it into slices. Each slice is a ray outwards.
+    // We build a plane on that ray. (view vector x ray)
 
-        float phi = sliceRotation * (float(slice) + jitter) + PI;
+    for (uint slice = 0u; slice < sliceCount; slice++) {
+        float phi = sliceRotation * (float(slice) + jitter);
         vec2 omega = vec2(cos(phi), sin(phi));
         vec3 direction = vec3(omega.x, omega.y, 0.0);
-        vec3 orthoDirection = direction - dot(direction, cameraPos) * cameraPos;
-        vec3 axis = cross(direction, cameraPos);
-        vec3 projNormal = normal - axis * dot(normal, axis);
-        float projLength = length(projNormal);
+        vec3 slicePlaneNormal = normalize(cross(direction, revViewDir));
+        vec3 projNormal = normalize(normal - slicePlaneNormal * dot(normal, slicePlaneNormal)); // project pixel normal onto slice plane
 
+        vec3 orthoDirection = direction - revViewDir * dot(direction, revViewDir);
         float signN = sign(dot(orthoDirection, projNormal));
-        float cosN = clamp(dot(projNormal, cameraPos) / projLength, 0.0, 1.0);
+        float cosN = clamp(dot(projNormal, revViewDir), 0.0, 1.0);
         float n = -signN * acos(cosN);
 
-        for (uint currentSample = 0u; currentSample < sampleCount; currentSample++) {
-            float sampleStep = (float(currentSample) + jitter) / float(sampleCount) + sampleOffset;
-            vec2 sampleUV = fragUV + sampleStep * sampleScale * vec2(omega.x, -omega.y);
-            float sampleDepth = textureLod(sampler2D(depthMap, samplerNearest), sampleUV, 0).x;
-            vec3 samplePosition = viewSpacePosition(sampleUV, sampleDepth, camera.invProj);
-            vec3 sampleDistance = samplePosition - position;
-            float sampleLength = length(sampleDistance);
-            vec3 sampleHorizon = sampleDistance / sampleLength;
+        vec2 rayDir = sampleScale * vec2(omega.x, -omega.y);
 
-            frontBackHorizon.x = dot(sampleHorizon, cameraPos);
-            frontBackHorizon.y = dot(normalize(sampleDistance - cameraPos * hitThickness), cameraPos);
+        vec3 lightingForward;
+        vec3 lightingBackward;
+        uint occlusion = 0u;
+        occlusion |= horizonLoop(true, fragUV, rayDir, position, normal, revViewDir, jitter, n, occlusion, depthMapSize, lightingForward);
+        occlusion |= horizonLoop(false, fragUV, rayDir, position, normal, revViewDir, jitter, n, occlusion, depthMapSize, lightingBackward);
+        lighting += lightingForward;
+        lighting += lightingBackward;
 
-            frontBackHorizon = acos(clamp(frontBackHorizon, -1.0, 1.0));
-            frontBackHorizon = clamp((frontBackHorizon + n + HalfPI - 0.015) / PI, 0.0, 1.0);
-
-            uint indirect = updateSectors(frontBackHorizon.x, frontBackHorizon.y, 0u);
-
-            #ifndef VBAO_VISIBILITY_ONLY
-            vec3 sampleNormal = reconstructViewSpaceNormalCS(depthMap, samplerNearest, sampleUV, camera.invProj);
-            vec3 sampleLight = textureLod(sampler2D(shadedColor, samplerLinear), sampleUV, 0).rgb;
-            lighting += (float(bitCount(indirect & ~occlusion)) / float(sectorCount)) *
-                sampleLight * clamp(dot(normal, sampleHorizon), 0.0, 1.0) *
-                clamp(dot(sampleNormal, -sampleHorizon), 0.0, 1.0);
-            #endif
-
-            occlusion |= indirect;
-        }
-        visibility += clamp(1.0 - float(bitCount(occlusion)) / (float(sectorCount) * 0.5), 0.0, 1.0);
+        // The bitfield now spans the whole hemisphere around the normal, so divide by all sectors
+        visibility += clamp(1.0 - float(bitCount(occlusion)) / float(sectorCount), 0.0, 1.0);
     }
 
     visibility /= float(sliceCount);
-    lighting /= float(sliceCount);
+    lighting /= float(sliceCount * 2u); // 2 marching directions per slice
 
     return vec4(lighting, visibility);
 }

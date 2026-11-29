@@ -47,6 +47,14 @@ vec3 srgbToLinear(vec3 srgb) {
     return srgbToLinear(vec4(srgb, 1.0)).xyz;
 }
 
+uvec2 uvToTexelPos(vec2 uv, uvec2 size) {
+    return uvec2(uv * vec2(size));
+}
+
+vec2 snapToTexel(vec2 uv, uvec2 size) {
+    return (vec2(uvToTexelPos(uv, size)) + 0.5) / vec2(size);
+}
+
 #ifdef FS
 vec3 reconstructNormalFS(vec2 uv, float depth, mat4 invViewProj) {
   vec3 position = worldSpacePosition(uv, depth, invViewProj);
@@ -68,25 +76,52 @@ vec2 unjitterTextureUv(vec2 uv, vec2 jitterPx) {
 
 #ifdef CS
 // TODO: https://wickedengine.net/2019/09/22/improved-normal-reconstruction-from-depth/
-vec3 reconstructNormalCS(texture2D depth, sampler depthSampler, vec2 uv, mat4 invViewProj) {
-  vec2 depthSize = textureSize(sampler2D(depth, depthSampler), 0);
-  vec2 depthTexelSize = 1.0 / depthSize;
-  vec2 uv0 = uv;
-  vec2 uv1 = uv + vec2(1.0, 0.0) * depthTexelSize;
-  vec2 uv2 = uv + vec2(0.0, 1.0) * depthTexelSize;
-  float depth0 = textureLod(sampler2D(depth, depthSampler), uv0, 0).x;
-  float depth1 = textureLod(sampler2D(depth, depthSampler), uv1, 0).x;
-  float depth2 = textureLod(sampler2D(depth, depthSampler), uv2, 0).x;
+vec3 reconstructNormalCS(texture2D depth, sampler depthSampler, vec2 uv, uvec2 depthSize, mat4 invViewProj) {
+    vec2 depthTexelSize = 1.0 / depthSize;
+    vec2 uv0 = uv;
+    vec2 uv1 = uv + vec2(1.0, 0.0) * depthTexelSize;
+    vec2 uv2 = uv + vec2(0.0, 1.0) * depthTexelSize;
+    float depth0 = textureLod(sampler2D(depth, depthSampler), uv0, 0).x;
+    float depth1 = textureLod(sampler2D(depth, depthSampler), uv1, 0).x;
+    float depth2 = textureLod(sampler2D(depth, depthSampler), uv2, 0).x;
 
-  vec3 pos0 = worldSpacePosition(uv0, depth0, invViewProj);
-  vec3 pos1 = worldSpacePosition(uv1, depth1, invViewProj);
-  vec3 pos2 = worldSpacePosition(uv2, depth2, invViewProj);
-  return normalize(cross(pos1 - pos0, pos2 - pos0));
+    vec3 pos0 = worldSpacePosition(uv0, depth0, invViewProj);
+    vec3 pos1 = worldSpacePosition(uv1, depth1, invViewProj);
+    vec3 pos2 = worldSpacePosition(uv2, depth2, invViewProj);
+    return normalize(cross(pos1 - pos0, pos2 - pos0));
+}
+
+vec3 reconstructNormalCS(texture2D depth, sampler depthSampler, vec2 uv, mat4 invViewProj) {
+    uvec2 depthSize = uvec2(textureSize(sampler2D(depth, depthSampler), 0));
+    return reconstructNormalCS(depth, depthSampler, uv, depthSize, invViewProj);
+}
+
+vec3 reconstructNormalCS(texture2D depth, sampler depthSampler, uvec2 texelPos, uvec2 depthSize, mat4 invViewProj) {
+    uvec2 texelPos1 = texelPos + uvec2(1u, 0u);
+    uvec2 texelPos2 = texelPos + uvec2(0u, 1u);
+    float depth0 = texelFetch(sampler2D(depth, depthSampler), ivec2(texelPos),  0).x;
+    float depth1 = texelFetch(sampler2D(depth, depthSampler), ivec2(texelPos1), 0).x;
+    float depth2 = texelFetch(sampler2D(depth, depthSampler), ivec2(texelPos2), 0).x;
+
+    vec3 pos0 = worldSpacePosition(vec2(texelPos) / vec2(depthSize),  depth0, invViewProj);
+    vec3 pos1 = worldSpacePosition(vec2(texelPos1) / vec2(depthSize), depth1, invViewProj);
+    vec3 pos2 = worldSpacePosition(vec2(texelPos2) / vec2(depthSize), depth2, invViewProj);
+    return normalize(cross(pos1 - pos0, pos2 - pos0));
+}
+
+vec3 reconstructNormalCS(texture2D depth, sampler depthSampler, uvec2 texelPos, mat4 invViewProj) {
+    uvec2 depthSize = uvec2(textureSize(sampler2D(depth, depthSampler), 0));
+    return reconstructNormalCS(depth, depthSampler, texelPos, depthSize, invViewProj);
 }
 
 vec3 reconstructViewSpaceNormalCS(texture2D depth, sampler depthSampler, vec2 uv, mat4 invProj) {
   // same idea as viewSpacePosition
   return reconstructNormalCS(depth, depthSampler, uv, invProj);
+}
+
+vec3 reconstructViewSpaceNormalCS(texture2D depth, sampler depthSampler, uvec2 texelPos, mat4 invProj) {
+    // same idea as viewSpacePosition
+    return reconstructNormalCS(depth, depthSampler, texelPos, invProj);
 }
 #endif
 
