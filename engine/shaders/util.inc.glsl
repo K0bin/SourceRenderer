@@ -55,6 +55,11 @@ vec2 snapToTexel(vec2 uv, uvec2 size) {
     return (vec2(uvToTexelPos(uv, size)) + 0.5) / vec2(size);
 }
 
+vec2 sampleHammersley(uint i, float invSamples) {
+    float invMaxU32 = 2.3283064365386963e-10; // 1/2^32
+    return vec2(float(i) * invSamples, float(bitfieldReverse(i)) * invMaxU32);
+}
+
 #ifdef FS
 vec3 reconstructNormalFS(vec2 uv, float depth, mat4 invViewProj) {
   vec3 position = worldSpacePosition(uv, depth, invViewProj);

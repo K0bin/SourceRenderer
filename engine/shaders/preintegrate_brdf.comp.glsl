@@ -26,23 +26,8 @@ layout(local_size_x = 8,
 
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0, rg16) uniform coherent writeonly image2D outputTexture;
 
-// from http://holger.dammertz.org/stuff/notes_HammersleyOnHemisphere.html
-// Hacker's Delight, Henry S. Warren, 2001
-float radicalInverse(uint bits) {
-  bits = (bits << 16u) | (bits >> 16u);
-  bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
-  bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
-  bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
-  bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
-  return float(bits) * 2.3283064365386963e-10; // / 0x100000000
-}
-
 const uint NumSamples = 1024;
 const float InvNumSamples = 1.0 / float(NumSamples);
-vec2 sampleHammersley(uint i)
-{
-	return vec2(i * InvNumSamples, radicalInverse(i));
-}
 
 // Returns a halfway vector that was sampled according to GGX
 vec3 importantSampleGGX(vec2 uniformSample, float roughness) {
@@ -63,7 +48,7 @@ vec2 integrateBRDF(float normalDotViewDir, float roughness) {
     float a = 0;
     float b = 0;
     for (uint i = 0; i < NumSamples; i++) {
-        vec2 uniformSample = sampleHammersley(i);
+        vec2 uniformSample = sampleHammersley(i, InvNumSamples);
 		vec3 halfwayLocal = importantSampleGGX(uniformSample, roughness);
 		vec3 lightDir = 2.0 * dot(viewDir, halfwayLocal) * halfwayLocal - viewDir;
 

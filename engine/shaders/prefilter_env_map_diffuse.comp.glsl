@@ -27,24 +27,9 @@ layout(local_size_x = 8,
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0) uniform textureCube envMap;
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1, rgba16f) uniform coherent writeonly imageCube outputTexture;
 
-// from http://holger.dammertz.org/stuff/notes_HammersleyOnHemisphere.html
-// Hacker's Delight, Henry S. Warren, 2001
-float radicalInverse(uint bits) {
-  bits = (bits << 16u) | (bits >> 16u);
-  bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
-  bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
-  bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
-  bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
-  return float(bits) * 2.3283064365386963e-10; // / 0x100000000
-}
-
 // Sample i-th point from Hammersley point set of NumSamples points total.
 const uint NumSamples = 8u * 1024u;
 const float InvNumSamples = 1.0 / float(NumSamples);
-vec2 sampleHammersley(uint i)
-{
-	return vec2(i * InvNumSamples, radicalInverse(i));
-}
 
 // Sample point on a hemisphere.
 // See: "Physically Based Rendering" 2nd ed., section 13.6.1.
@@ -98,7 +83,7 @@ void main(void) {
 	// Monte Carlo integration of hemispherical irradiance.
 	vec3 irradiance = vec3(0);
 	for(uint i = 0u; i < NumSamples; i++) {
-		vec2 samplePos = sampleHammersley(i);
+		vec2 samplePos = sampleHammersley(i, InvNumSamples);
 		vec3 hemisphereDir = sampleHemisphere(samplePos.x, samplePos.y);
 		vec3 worldSpaceDir = normalMat * hemisphereDir;
 
