@@ -303,6 +303,17 @@ impl ImageBasedLightingPreparation {
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(pipeline));
 
+        let cube = pass_params.resources.access_view(
+            cmd_buffer,
+            Self::ENVIRONMENT_MAP_TEXTURE_NAME,
+            BarrierSync::COMPUTE_SHADER,
+            BarrierAccess::SAMPLING_READ,
+            TextureLayout::Sampled,
+            false,
+            &TextureViewInfo::default(),
+            HistoryResourceEntry::Current,
+        );
+
         let texture_temp = pass_params.resources.access_texture(
             cmd_buffer,
             Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
@@ -319,6 +330,14 @@ impl ImageBasedLightingPreparation {
             HistoryResourceEntry::Current,
         );
         std::mem::drop(texture_temp);
+
+        cmd_buffer.flush_barriers();
+
+        cmd_buffer.bind_sampling_view(
+            BindingFrequency::VeryFrequent,
+            0u32,
+            cube.view(),
+        );
 
         for i in 0..info.mip_levels {
             cmd_buffer.set_push_constant_data(
