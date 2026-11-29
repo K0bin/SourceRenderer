@@ -68,6 +68,7 @@ impl VbaoPass {
         pass_params: &RenderPassParameters<'_>,
         color_name: &str,
         depth_name: &str,
+        view_space_normals_name: &str,
     ) {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
@@ -75,6 +76,17 @@ impl VbaoPass {
         let color_srv = pass_params.resources.access_view(
             cmd_buffer,
             color_name,
+            BarrierSync::COMPUTE_SHADER,
+            BarrierAccess::SAMPLING_READ,
+            TextureLayout::Sampled,
+            false,
+            &TextureViewInfo::default(),
+            HistoryResourceEntry::Current,
+        );
+
+        let view_space_normals_srv = pass_params.resources.access_view(
+            cmd_buffer,
+            view_space_normals_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
             TextureLayout::Sampled,
@@ -122,6 +134,11 @@ impl VbaoPass {
             BindingFrequency::VeryFrequent,
             2,
             color_srv.view(),
+        );
+        cmd_buffer.bind_sampling_view(
+            BindingFrequency::VeryFrequent,
+            3,
+            view_space_normals_srv.view(),
         );
         cmd_buffer.set_push_constant_data(&[PushConsts {
             sample_count: 4,

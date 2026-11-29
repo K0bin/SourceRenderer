@@ -185,6 +185,7 @@ impl SsaoPass {
         cmd_buffer: &mut CommandBuffer,
         pass_params: &RenderPassParameters<'_>,
         depth_name: &str,
+        view_space_normals_name: &str,
     ) {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
@@ -203,6 +204,17 @@ impl SsaoPass {
         let depth_srv = pass_params.resources.access_view(
             cmd_buffer,
             depth_name,
+            BarrierSync::COMPUTE_SHADER,
+            BarrierAccess::SAMPLING_READ,
+            TextureLayout::Sampled,
+            false,
+            &TextureViewInfo::default(),
+            HistoryResourceEntry::Current,
+        );
+
+        let view_space_normals_srv = pass_params.resources.access_view(
+            cmd_buffer,
+            view_space_normals_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
             TextureLayout::Sampled,
@@ -240,6 +252,11 @@ impl SsaoPass {
             BindingFrequency::VeryFrequent,
             4,
             &self.noise_sampler,
+        );
+        cmd_buffer.bind_sampling_view(
+            BindingFrequency::VeryFrequent,
+            5,
+            view_space_normals_srv.view(),
         );
         cmd_buffer.finish_binding();
         let ssao_info = ssao_uav.texture().info();

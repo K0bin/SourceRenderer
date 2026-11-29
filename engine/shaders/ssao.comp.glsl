@@ -18,6 +18,7 @@ layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1) uniform texture2D noise;
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 2) uniform texture2D depthMap;
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 3, r16f) uniform writeonly image2D outputTexture;
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 4) uniform sampler noiseSampler;
+layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 5) uniform texture2D viewSpaceNormals;
 
 #define CS
 #include "util.inc.glsl"
@@ -37,10 +38,11 @@ void main() {
 
   // 0.25 because our output may be half-res and 0.5 would put us between two texels.
   vec2 texCoord = (vec2(outputPx) + 0.25) / vec2(outputSize);
+  texCoord = snapToTexel(texCoord, outputSize);
 
   float depth = textureLod(sampler2D(depthMap, samplerNearest), texCoord, 0).x;
   vec3 fragPos = viewSpacePosition(texCoord, depth, camera.invProj);
-  vec3 normal = reconstructViewSpaceNormalCS(depthMap, samplerNearest, texCoord, camera.invProj);
+  vec3 normal = textureLod(sampler2D(viewSpaceNormals, samplerNearest), texCoord, 0).xyz;
 
   ivec2 noiseTexCoord = ivec2(gl_GlobalInvocationID.xy) % textureSize(sampler2D(noise, samplerNearest), 0);
   vec2 noiseXY = texelFetch(sampler2D(noise, noiseSampler), ivec2(noiseTexCoord), 0).xy;

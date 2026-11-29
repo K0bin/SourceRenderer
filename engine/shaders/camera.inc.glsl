@@ -1,6 +1,7 @@
 #ifndef CAMERA_H
 #define CAMERA_H
 
+// TODO: use mat3 for view
 struct Camera {
   mat4 viewProj;
   mat4 invProj;

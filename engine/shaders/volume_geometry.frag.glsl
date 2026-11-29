@@ -14,6 +14,7 @@ layout (location = 2) in vec3 in_densityMapUV;
 
 layout (location = 0) out vec4 out_color;
 layout (location = 1) out float out_sss_intensity;
+layout (location = 2) out vec4 out_normals;
 
 layout(constant_id = 0) const bool rayMarchNormals = true;
 
@@ -212,6 +213,9 @@ void main(void) {
     normal = normalize(normal);
 
     out_color = shadeFragment(in_density, in_worldPosition, normal, out_sss_intensity);
+
+    // Write out view space normals because they're more convenient for post processing effects like SSR or SSAO
+    out_normals = vec4(mat3(camera.view) * normal, 1.0);
 
     //out_color.xyz = normal * 0.5 + vec3(0.5);
     //out_color.a = 1.0;

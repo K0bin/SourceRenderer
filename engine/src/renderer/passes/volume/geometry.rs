@@ -106,6 +106,7 @@ impl GeometryPass {
     pub const COLOR_TEXTURE_NAME: &'static str = "GeometryColor";
     pub const DEPTH_TEXTURE_NAME: &'static str = "Depth";
     pub const SSS_INTENSITY_TEXTURE_NAME: &'static str = "SSSIntensity";
+    pub const VIEW_SPACE_NORMALS_TEXTURE_NAME: &'static str = "Normals";
 
     pub(crate) fn new(
         device: &Arc<crate::graphics::Device>,
@@ -213,9 +214,19 @@ impl GeometryPass {
                         alpha_blend_op: BlendOp::Add,
                         write_mask: ColorComponents::all(),
                     },
+                    AttachmentBlendInfo {
+                        blend_enabled: false,
+                        src_color_blend_factor: BlendFactor::One,
+                        dst_color_blend_factor: BlendFactor::Zero,
+                        color_blend_op: BlendOp::Add,
+                        src_alpha_blend_factor: BlendFactor::One,
+                        dst_alpha_blend_factor: BlendFactor::Zero,
+                        alpha_blend_op: BlendOp::Add,
+                        write_mask: ColorComponents::all(),
+                    },
                 ],
             },
-            render_target_formats: &[Format::RGBA16Float, Format::R8UNorm],
+            render_target_formats: &[Format::RGBA16Float, Format::R8UNorm, Format::RGBA16Float],
             depth_stencil_format: Format::D32S8, // I'd prefer D24S8 but AMD & Apple don't support that.
         };
         let pipeline = GraphicsPipelinePermutations::request(
@@ -296,6 +307,16 @@ impl GeometryPass {
                 alpha_blend_op: BlendOp::Add,
                 write_mask: ColorComponents::all(),
             },
+            AttachmentBlendInfo {
+                blend_enabled: false,
+                src_color_blend_factor: BlendFactor::One,
+                dst_color_blend_factor: BlendFactor::Zero,
+                color_blend_op: BlendOp::Add,
+                src_alpha_blend_factor: BlendFactor::One,
+                dst_alpha_blend_factor: BlendFactor::Zero,
+                alpha_blend_op: BlendOp::Add,
+                write_mask: ColorComponents::all(),
+            }
         ];
         pipeline_transparency_info.blend = BlendInfo {
             alpha_to_coverage_enabled: false,
@@ -375,6 +396,10 @@ impl GeometryPass {
                     blend_enabled: false,
                     write_mask: ColorComponents::empty(),
                     ..Default::default()
+                }, AttachmentBlendInfo {
+                    blend_enabled: false,
+                    write_mask: ColorComponents::empty(),
+                    ..Default::default()
                 }],
             },
             render_target_formats: pipeline_info.render_target_formats,
@@ -445,6 +470,23 @@ impl GeometryPass {
             },
             false,
         );
+
+        resources.create_texture(
+            Self::VIEW_SPACE_NORMALS_TEXTURE_NAME,
+            &TextureInfo {
+                dimension: TextureDimension::Dim2D,
+                format: Format::RGBA16Float,
+                width: resolution.x,
+                height: resolution.y,
+                depth: 1,
+                mip_levels: 1,
+                array_length: 1,
+                samples: SampleCount::Samples1,
+                usage: TextureUsage::SAMPLED | TextureUsage::RENDER_TARGET | TextureUsage::STORAGE,
+                supports_srgb: false,
+            },
+            false,
+        );
     }
 
     #[inline(always)]
@@ -484,7 +526,7 @@ impl GeometryPass {
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_READ | BarrierAccess::RENDER_TARGET_WRITE,
             TextureLayout::RenderTarget,
-            false,
+            true,
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
@@ -506,6 +548,16 @@ impl GeometryPass {
             BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH,
             BarrierAccess::DEPTH_STENCIL_READ | BarrierAccess::DEPTH_STENCIL_WRITE,
             TextureLayout::DepthStencilReadWrite,
+            true,
+            &TextureViewInfo::default(),
+            HistoryResourceEntry::Current,
+        );
+        let normals_view = resources.access_view(
+            cmd_buffer,
+            Self::VIEW_SPACE_NORMALS_TEXTURE_NAME,
+            BarrierSync::RENDER_TARGET,
+            BarrierAccess::RENDER_TARGET_WRITE,
+            TextureLayout::RenderTarget,
             true,
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
@@ -595,6 +647,11 @@ impl GeometryPass {
                 RenderTarget {
                     view: sss_view.view(),
                     load_op: LoadOpColor::Clear(ClearColor::BLACK),
+                    store_op: StoreOp::Store,
+                },
+                RenderTarget {
+                    view: normals_view.view(),
+                    load_op: LoadOpColor::Clear(ClearColor::from_f32([0.0f32, 0.0f32, -1.0f32, 0.0f32])),
                     store_op: StoreOp::Store,
                 },
             ],

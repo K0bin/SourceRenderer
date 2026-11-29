@@ -17,6 +17,7 @@ layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0, rgba16f) uniform writeon
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 2) uniform texture2D shadedColor;
 #endif
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1) uniform texture2D depthMap;
+layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 3) uniform texture2D viewSpaceNormals;
 
 // Adapted from https://cybereality.com/screen-space-indirect-lighting-with-visibility-bitmask-improvement-to-gtao-ssao-real-time-ambient-occlusion-algorithm-glsl-shader-implementation/
 // Which is adapted from "Screen Space Indirect Lighting with Visibility Bitmask" by Olivier Therrien, et al.
@@ -82,7 +83,7 @@ uint horizonLoop(bool forward, vec2 rayOrigin, vec2 rayDir, vec3 viewSpacePos, v
         );
 
         #ifndef VBAO_VISIBILITY_ONLY
-        vec3 sampleNormal = reconstructViewSpaceNormalCS(depthMap, samplerNearest, sampleUV, camera.invProj);
+        vec3 sampleNormal = textureLod(sampler2D(viewSpaceNormals, samplerNearest), sampleUV, 0).xyz;
         vec3 sampleLight = textureLod(sampler2D(shadedColor, samplerLinear), sampleUV, 0).rgb;
         lighting += (float(bitCount(indirect & ~occlusion)) / float(sectorCount)) * sampleLight
             * clamp(dot(viewSpaceNormal, sampleDistanceNormalized), 0.0, 1.0)
@@ -108,7 +109,7 @@ vec4 getVisibility() {
     float depth = texture(sampler2D(depthMap, samplerNearest), fragUV, 0).x;
     vec3 position = viewSpacePosition(fragUV, depth, camera.invProj);
     vec3 revViewDir = normalize(-position); // view vector, surface -> camera
-    vec3 normal = reconstructViewSpaceNormalCS(depthMap, samplerNearest, fragUV, camera.invProj);
+    vec3 normal = textureLod(sampler2D(viewSpaceNormals, samplerNearest), fragUV, 0).xyz;
 
     // 180° / slice count. We check both sides to avoid recomputing a bunch of stuff, so we only need 180° instead of 360°
     float sliceRotation = PI / float(sliceCount);
