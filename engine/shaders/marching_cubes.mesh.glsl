@@ -53,34 +53,29 @@ struct TaskPayload {
 };
 taskPayloadSharedEXT TaskPayload payload;
 
-
-vec4 interpolateVertices(uvec3 pos1, uvec3 pos2) {
+const bool averageDebug = false;
+vec3 interpolateVertices(uvec3 pos1, uvec3 pos2) {
     vec3 fpos1 = vec3(pos1) + 0.5;
     vec3 fpos2 = vec3(pos2) + 0.5;
 
     float value1 = texelFetch(sampler3D(densityMap, samplerNearest), ivec3(pos1), int(lod)).x;
-    bool cutOff1 = pos1.x > sliceCut.x
-    || pos1.y > sliceCut.y
-    || pos1.z > sliceCut.z;
-    value1 = !cutOff1 ? value1 : 0.001f;
-
     float value2 = texelFetch(sampler3D(densityMap, samplerNearest), ivec3(pos2), int(lod)).x;
-    bool cutOff2 = pos2.x > sliceCut.x
-    || pos2.y > sliceCut.y
-    || pos2.z > sliceCut.z;
-    value2 = !cutOff2 ? value2 : 0.001f;
 
-    if (abs(value1 - threshold) < 0.00001 || abs(value1 - value2) < 0.00001) {
-        return vec4(fpos1, value1);
-    }
-    if (abs(value2 - threshold) < 0.00001) {
-        return vec4(fpos2, value2);
-    }
-    float a = (threshold - value1) / (value2 - value1);
-    return mix(vec4(fpos1, value1), vec4(fpos2, value2), a);
-    //return (vec4(fpos1, value1) + vec4(fpos2, value2)) / 2.0; // debug with simple average
+    if (abs(value1 - threshold) < 0.00001
+        || abs(value1 - value2) < 0.00001
+        || any(greaterThan(pos2, sliceCut)))
+    return fpos1;
+
+    if (abs(value2 - threshold) < 0.00001
+        || any(greaterThan(pos1, sliceCut)))
+    return fpos2;
+
+    if (!averageDebug) {
+        float a = (threshold - value1) / (value2 - value1);
+        return mix(fpos1, fpos2, a);
+    } else
+    return (fpos1 + fpos2) / 2.0; // debug with simple average
 }
-
 
 vec3 calculateNormal(vec3 densityMapUV, uint normalLod) {
     vec3 normal = vec3(0.0);
@@ -105,13 +100,13 @@ uvec3 indexOffset(uint idx) {
     );
 }
 
-vec4 vertexPosFromIndexOffsets(uvec3 voxelPosition, uint idx1, uint idx2) {
+vec3 vertexPosFromIndexOffsets(uvec3 voxelPosition, uint idx1, uint idx2) {
     uvec3 vertexPos1 = voxelPosition + indexOffset(idx1);
     uvec3 vertexPos2 = voxelPosition + indexOffset(idx2);
     return interpolateVertices(vertexPos1, vertexPos2);
 }
 
-vec4 vertexPos(uvec3 voxelPosition, uint triLookupTableValue) {
+vec3 vertexPos(uvec3 voxelPosition, uint triLookupTableValue) {
     // Naming of those two is confusing because I named them when I translated the loop and built the array index
     // from the loop index.
     // This function goes the other way around (array index -> loop index).
@@ -132,14 +127,17 @@ void writeVertex(uvec3 voxelPosition, uint voxelKey, uint outFirstVertexIndex, u
     uint baseIndex = inputPrimitiveIndex * 3u;
 
     uint lookupValue = tris[voxelKey][1u + baseIndex + triangleVertexIndex];
-    vec4 posAndDensity = vertexPos(voxelPosition, lookupValue);
-    vec3 pos = posAndDensity.xyz;
-    float density = posAndDensity.w;
+    vec3 pos = vertexPos(voxelPosition, lookupValue);
+
+    vec3 densityMapPosition = pos / vec3(lodExtents);
+    vec3 normal = calculateNormal(densityMapPosition, lod);
+    vec3 densityLookupPosition = densityMapPosition - normal * (1.0 / length(vec3(lodExtents)));
+    float density = textureLod(sampler3D(densityMap, samplerLinear), densityLookupPosition, lod).x;
 
     vec4 worldPos = model * vec4(pos, 1.0);
 
     uint outIndex = outFirstVertexIndex + triangleVertexIndex;
-    vertexOut[outIndex].out_densityMapUV = pos / vec3(lodExtents);
+    vertexOut[outIndex].out_densityMapUV = densityMapPosition;
     vertexOut[outIndex].out_worldPosition = worldPos.xyz;
     vertexOut[outIndex].out_density = density;
     gl_MeshVerticesEXT[outIndex].gl_Position = camera.viewProj * worldPos;
