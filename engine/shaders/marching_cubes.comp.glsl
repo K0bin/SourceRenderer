@@ -119,15 +119,11 @@ const uvec3 cubePositions[8] = uvec3[8](
         uvec3(0, 0, 1), uvec3(1, 0, 1),
         uvec3(1, 1, 1), uvec3(0, 1, 1)
 );
-const uvec3 cubeIndices[12] = uvec3[12](
-        uvec3(2, 1, 0), uvec3(0, 3, 2), // Front
-        uvec3(6, 5, 1), uvec3(1, 2, 6), // Right
-        uvec3(7, 4, 5), uvec3(5, 6, 7), // Back
-        uvec3(3, 0, 4), uvec3(4, 7, 3), // Left
-        uvec3(6, 2, 3), uvec3(3, 7, 6), // Top
-        uvec3(1, 5, 4), uvec3(4, 0, 1)  // Bottom
+const uint cubeIndexCount = 18;
+const int cubeIndices[cubeIndexCount] = int[cubeIndexCount](
+        3, 7, 0, 4, 1, 5, 2, 6, -1, // Left, Front, Right
+        3, 2, 7, 6, 4, 5, 0, 1, -1  // Top, Back, Bottom
 );
-const uint cubeIndexCount = 12u * 3u;
 
 void main() {
     uvec3 workgroupBase = culling ? workgroupPositions[gl_WorkGroupID.x].xyz : (gl_WorkGroupID * gl_WorkGroupSize);
@@ -210,15 +206,15 @@ void main() {
         indicesBuffers[j].command.instanceCount = 1u;
 
         if (!renderDebugCube) {
-            for (uint i = 0u; i < indexCount && firstIndex + indexCount < maxIndices; i += 3u) {
-                indicesBuffers[j].indices[firstIndex + i + 0u] = marchingCubesVertexKey(base, tris[voxelKey][1u + i + 0u]);
-                indicesBuffers[j].indices[firstIndex + i + 1u] = marchingCubesVertexKey(base, tris[voxelKey][1u + i + 1u]);
-                indicesBuffers[j].indices[firstIndex + i + 2u] = marchingCubesVertexKey(base, tris[voxelKey][1u + i + 2u]);
+            for (uint i = 0u; i < indexCount && firstIndex + indexCount < maxIndices; i++) {
+                int index = tris[voxelKey][1u + i];
+                indicesBuffers[j].indices[firstIndex + i] = index == -1 ? 0xFFFFFFFFu : marchingCubesVertexKey(base, tris[voxelKey][1u + i]);
             }
         } else {
             for (uint i = 0u; i < indexCount && firstIndex + indexCount < maxIndices; i++) {
-                uvec3 vtx = cubePositions[cubeIndices[i / 3u][i % 3u]] + base;
-                indicesBuffers[j].indices[firstIndex + i] = vertexKey(vtx, vtx);
+                int index = cubeIndices[i];
+                uvec3 vtx = cubePositions[max(0u, cubeIndices[i])] + base;
+                indicesBuffers[j].indices[firstIndex + i] = index == -1 ? 0xFFFFFFFFu : vertexKey(vtx, vtx);
             }
         }
     }
