@@ -540,7 +540,7 @@ impl VkPipeline {
                 gpu::PrimitiveType::LineStrip => vk::PrimitiveTopology::LINE_STRIP,
                 gpu::PrimitiveType::Points => vk::PrimitiveTopology::POINT_LIST,
             },
-            primitive_restart_enable: true as u32,
+            primitive_restart_enable: (info.primitive_type == gpu::PrimitiveType::TriangleStrip || info.primitive_type == gpu::PrimitiveType::LineStrip) as u32,
             ..Default::default()
         };
 
