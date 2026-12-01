@@ -190,7 +190,9 @@ impl ImageBasedLightingPreparation {
         let texture = pass_params.assets.get_texture_opt(self.handle.unwrap());
         let texture = texture.unwrap();
         let info = texture.view.texture().unwrap().info();
-        let size = info.width.min(info.height);
+
+        // The height of the projected map has to cover a side, half of the top and half of the bottom.
+        let size = info.height / 2;
 
         pass_params.resources.create_texture(
             Self::ENVIRONMENT_MAP_TEXTURE_NAME,
