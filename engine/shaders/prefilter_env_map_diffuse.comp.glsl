@@ -23,6 +23,8 @@ layout(local_size_x = 8,
 #include "descriptor_sets.inc.glsl"
 #include "util.inc.glsl"
 #include "frame_set_common.inc.glsl"
+#include "pbr.inc.glsl"
+#include "morton_code.inc.glsl"
 
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0) uniform textureCube envMap;
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1, rgba16f) uniform coherent writeonly imageCube outputTexture;
@@ -33,17 +35,22 @@ const float InvNumSamples = 1.0 / float(NumSamples);
 
 // Sample point on a hemisphere.
 // See: "Physically Based Rendering" 2nd ed., section 13.6.1.
-vec3 sampleHemisphere(float u1, float u2)
+vec3 sampleHemisphereCosine(vec2 pos)
 {
-	const float theta = asin(sqrt(u1));
-	const float phi = TwoPI * u2;
+	const float theta = asin(sqrt(pos.x));
+	const float phi = TwoPI * pos.y;
 
     // Cosine-weighted
 	return vec3(cos(phi) * sin(theta), sin(theta) * sin(phi), cos(theta));
+}
+
+vec3 sampleHemisphereUniform(vec2 pos)
+{
+	const float phi = TwoPI * pos.y;
 
     // Uniform
-	//const float u1p = sqrt(max(0.0, 1.0 - u1*u1));
-	//return vec3(cos(phi) * u1p, sin(phi) * u1p, u1);
+	const float u1p = sqrt(max(0.0, 1.0 - pos.x * pos.x));
+	return vec3(cos(phi) * u1p, sin(phi) * u1p, pos.x);
 }
 
 // Calculate normalized sampling direction vector based on current fragment coordinates (gl_GlobalInvocationID.xyz).
@@ -83,8 +90,10 @@ void main(void) {
 	// Monte Carlo integration of hemispherical irradiance.
 	vec3 irradiance = vec3(0);
 	for(uint i = 0u; i < NumSamples; i++) {
-		vec2 samplePos = sampleHammersley(i, InvNumSamples);
-		vec3 hemisphereDir = sampleHemisphere(samplePos.x, samplePos.y);
+	    uint index = mortonCode(gl_GlobalInvocationID, gl_NumWorkGroups * gl_WorkGroupSize);
+	    uint seed = index * NumSamples + i;
+		vec2 samplePos = sampleHammersley(seed, InvNumSamples);
+		vec3 hemisphereDir = sampleHemisphereCosine(samplePos);
 		vec3 worldSpaceDir = normalMat * hemisphereDir;
 
 		irradiance += textureLod(samplerCube(envMap, samplerLinear), worldSpaceDir, 0).rgb;
