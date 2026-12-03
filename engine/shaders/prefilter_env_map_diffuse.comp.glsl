@@ -23,6 +23,7 @@ layout(local_size_x = 8,
 #include "descriptor_sets.inc.glsl"
 #include "util.inc.glsl"
 #include "frame_set_common.inc.glsl"
+#include "pbr.inc.glsl"
 
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0) uniform textureCube envMap;
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1, rgba16f) uniform coherent writeonly imageCube outputTexture;
@@ -86,6 +87,8 @@ void main(void) {
 		vec2 samplePos = sampleHammersley(i, InvNumSamples);
 		vec3 hemisphereDir = sampleHemisphere(samplePos.x, samplePos.y);
 		vec3 worldSpaceDir = normalMat * hemisphereDir;
+
+        float g = geometrySmith()
 
 		irradiance += textureLod(samplerCube(envMap, samplerLinear), worldSpaceDir, 0).rgb;
 	}
