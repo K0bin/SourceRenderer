@@ -258,6 +258,11 @@ impl GeometryPass {
                 write_mask: ColorComponents::empty(),
                 ..Default::default()
             },
+            AttachmentBlendInfo {
+                blend_enabled: false,
+                write_mask: ColorComponents::empty(),
+                ..Default::default()
+            },
         ];
         pipeline_transparency_prepass_info.blend = BlendInfo {
             alpha_to_coverage_enabled: false,
