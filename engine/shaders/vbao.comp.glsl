@@ -59,7 +59,7 @@ uint horizonLoop(bool forward, vec2 rayOrigin, vec2 rayDir, vec3 viewSpacePos, v
         vec2 sampleUV = rayOrigin + t * rayDir * sideDir;
         sampleUV = snapToTexel(sampleUV, depthMapSize);
 
-        float sampleDepth = texture(sampler2D(depthMap, samplerNearest), sampleUV, 0).x;
+        float sampleDepth = textureLod(sampler2D(depthMap, samplerNearest), sampleUV, 0).x;
         vec3 sampleViewSpacePosition = viewSpacePosition(sampleUV, sampleDepth, camera.invProj);
         vec3 sampleDistance = sampleViewSpacePosition - viewSpacePos;
         float sampleLength = max(length(sampleDistance), 1e-5);
@@ -109,7 +109,7 @@ vec4 getVisibility() {
 
     float visibility = 0.0;
     vec3 lighting = vec3(0.0);
-    float depth = texture(sampler2D(depthMap, samplerNearest), fragUV, 0).x;
+    float depth = textureLod(sampler2D(depthMap, samplerNearest), fragUV, 0).x;
     vec3 position = viewSpacePosition(fragUV, depth, camera.invProj);
     vec3 revViewDir = normalize(-position); // view vector, surface -> camera
     vec3 normal = textureLod(sampler2D(viewSpaceNormals, samplerNearest), fragUV, 0).xyz;
