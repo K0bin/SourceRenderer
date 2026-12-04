@@ -441,6 +441,9 @@ impl VkPipeline {
             spec_data.push(value.as_raw_u32());
             spec_map.push(map_entry);
         }
+        // We need to shrink before getting the pointers because into_boxed_slice will do it otherwise.
+        spec_data.shrink_to_fit();
+        spec_map.shrink_to_fit();
         let spec_info = vk::SpecializationInfo {
             data_size: spec_data.len() * std::mem::size_of::<u32>(),
             map_entry_count: spec_map.len() as u32,
