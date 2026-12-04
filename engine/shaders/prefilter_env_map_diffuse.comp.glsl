@@ -87,12 +87,13 @@ void main(void) {
 
 	mat3 normalMat = getNormalMat(normal);
 
+    uint index = mortonCode(gl_GlobalInvocationID, gl_NumWorkGroups * gl_WorkGroupSize);
+
 	// Monte Carlo integration of hemispherical irradiance.
 	vec3 irradiance = vec3(0);
 	for(uint i = 0u; i < NumSamples; i++) {
-	    uint index = mortonCode(gl_GlobalInvocationID, gl_NumWorkGroups * gl_WorkGroupSize);
 	    uint seed = index * NumSamples + i;
-		vec2 samplePos = sampleHammersley(seed, InvNumSamples);
+		vec2 samplePos = sampleHammersley(seed % NumSamples, InvNumSamples);
 		vec3 hemisphereDir = sampleHemisphereCosine(samplePos);
 		vec3 worldSpaceDir = normalMat * hemisphereDir;
 
