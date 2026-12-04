@@ -252,23 +252,6 @@ impl ImageBasedLightingPreparation {
             .clone();
 
         pass_params.resources.create_texture(
-            "sh",
-            &TextureInfo {
-                width: 1,
-                height: 9,
-                depth: 1,
-                format: Format::RGBA16Float,
-                dimension: TextureDimension::Dim1D,
-                mip_levels: 1,
-                array_length: 1,
-                samples: SampleCount::Samples1,
-                usage: TextureUsage::SAMPLED | TextureUsage::STORAGE,
-                supports_srgb: false,
-            },
-            false,
-        );
-
-        pass_params.resources.create_texture(
             Self::FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
             &info,
             false,
