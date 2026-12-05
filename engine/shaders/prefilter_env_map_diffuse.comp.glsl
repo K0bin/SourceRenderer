@@ -5,6 +5,11 @@
 // Copyright (c) 2017-2018 Michał Siejak
 // MIT Licensed
 
+// https://github.com/KhronosGroup/GLTF-Sample-Viewer
+// https://learnopengl.com/PBR/IBL/Diffuse-irradiance
+// https://github.com/google/filament
+// https://github.com/SaschaWillems/vulkan
+
 #extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_ray_query : enable
 #extension GL_EXT_nonuniform_qualifier : enable
@@ -87,13 +92,10 @@ void main(void) {
 
 	mat3 normalMat = getNormalMat(normal);
 
-    uint index = mortonCode(gl_GlobalInvocationID, gl_NumWorkGroups * gl_WorkGroupSize);
-
 	// Monte Carlo integration of hemispherical irradiance.
 	vec3 irradiance = vec3(0);
 	for(uint i = 0u; i < NumSamples; i++) {
-	    uint seed = index * NumSamples + i;
-		vec2 samplePos = sampleHammersley(seed % NumSamples, InvNumSamples);
+		vec2 samplePos = sampleHammersley(i, InvNumSamples);
 		vec3 hemisphereDir = sampleHemisphereCosine(samplePos);
 		vec3 worldSpaceDir = normalMat * hemisphereDir;
 
