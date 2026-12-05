@@ -76,7 +76,7 @@ void spawnWorkgroups(uvec3 count, uvec3 cullingVoxelSize, uint targetBufferIndex
     for (uint x = 0u; x < count.x; x++) {
         for (uint y = 0u; y < count.y; y++) {
             for (uint z = 0u; z < count.z; z++) {
-                uint index = mortonCode(uvec3(x, y, z), count);
+                uint index = voxelIndex(uvec3(x, y, z), count);
                 indirectBuffers[targetBufferIndex].workgroupPositions[firstGlobalWorkgroupIndex + index] =
                     uvec4(gl_GlobalInvocationID * cullingVoxelSize + uvec3(x, y, z) * targetWorkGroupSize, 1u);
             }

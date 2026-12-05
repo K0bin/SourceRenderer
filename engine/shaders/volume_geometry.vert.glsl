@@ -48,7 +48,7 @@ vec3 interpolateVertices(uvec3 pos1, uvec3 pos2) {
 
 vec3 vertexPosFromKey(uint vertexKey) {
     uvec3 size = uvec3(512u * 2u + 1u);
-    uvec3 pos = vectorFromMortonCode(vertexKey, size);
+    uvec3 pos = vectorFromVoxelIndex(vertexKey, size);
 
     uvec3 pos1 = pos / 2u;
     uvec3 pos2 = pos1 + (pos % 2u);

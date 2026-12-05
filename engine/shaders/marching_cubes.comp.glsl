@@ -80,7 +80,7 @@ uvec3 indexOffset(uint idx) {
 uint vertexKey(uvec3 pos1, uvec3 pos2) {
     uvec3 pos = pos1 + pos2;
     uvec3 size = uvec3(512u * 2u + 1u);
-    return mortonCode(pos, size);
+    return voxelIndex(pos, size);
 }
 
 uint vertexKeyFromIndexOffsets(uvec3 invocationPos, uint idx1, uint idx2) {
