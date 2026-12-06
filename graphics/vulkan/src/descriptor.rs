@@ -292,7 +292,8 @@ impl VkDescriptorSet {
             let stored: VkBoundResource = binding.into();
             match &stored {
                 VkBoundResource::SampledTexture(_)
-                | VkBoundResource::StorageTexture(_) => {
+                | VkBoundResource::StorageTexture(_)
+                | VkBoundResource::Sampler(_) => {
                     image_write_count += 1;
                 }
                 VkBoundResource::SampledTextureArray(entries) => {
