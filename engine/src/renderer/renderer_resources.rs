@@ -493,6 +493,8 @@ impl RendererResources {
 
         let views = tracked_texture.views.borrow();
         if !views.contains_key(&info) {
+            // TODO: This is broken. The whole tracking here doesn't really work with
+            //        azy view creation.
             std::mem::drop(views);
             let mut views = tracked_texture.views.borrow_mut();
             let texture = &tracked_texture.texture;
