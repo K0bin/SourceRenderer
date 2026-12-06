@@ -127,9 +127,7 @@ const int cubeIndices[cubeIndexCount] = int[cubeIndexCount](
 
 void main() {
     uvec3 workgroupBase = culling ? workgroupPositions[gl_WorkGroupID.x].xyz : (gl_WorkGroupID * gl_WorkGroupSize);
-    uvec3 subgroupSize3D = uvec3(4u, 4u, gl_SubgroupSize / 16u);
-    uvec3 subgroupPos = vectorFromVoxelIndex(gl_SubgroupInvocationID, uvec3(4u));
-    uvec3 base = workgroupBase + uvec3(0u, 0u, gl_SubgroupID * subgroupSize3D.z) + subgroupPos;
+    uvec3 base = workgroupBase + gl_LocalInvocationID;
 
     if (debugCullingAsPoints) {
         uint firstIndex = atomicAdd(indicesBuffers[0u].command.indexCount, 1);
@@ -157,15 +155,6 @@ void main() {
 
     bool density1AboveThreshold = false;
     bool density2AboveThreshold = false;
-    uvec4 densitiesAboveThreshold = uvec4(0u);
-    uvec2[staticFinalThresholdsCount] densitiesAboveThresholdArr;
-
-    float density = texelFetch(sampler3D(densityImage, samplerNearest), ivec3(base), int(lod)).x;
-    for (uint i = 0u; i < finalThresholdsCount; i++) {
-        bool densityAboveThreshold = density >= thresholds[i];
-        uvec2 ballotRes = subgroupBallot(densityAboveThreshold).xy;
-        densitiesAboveThresholdArr[i] = ballotRes;
-    }
 
     if (any(greaterThanEqual(base + uvec3(1u), lodExtents)))
     return;
@@ -174,31 +163,21 @@ void main() {
     bool full = true;
 
     for (uint z = 0u; z < 2u; z++) {
-        // TODO texture gather opt
         for (uint y = 0u; y < 2u; y++) {
             for (uint x = 0u; x < 2u; x++) {
                 uvec3 offset = uvec3(x, y, z);
+
                 uvec3 pos = base + offset;
 
-                float density = 0.0;
+                float density = texelFetch(sampler3D(densityImage, samplerNearest), ivec3(pos), int(lod)).x;
 
-                bool useSubgroupSample = !any(greaterThanEqual(subgroupPos + offset, subgroupSize3D));
-                if (!useSubgroupSample) {
-                    density = texelFetch(sampler3D(densityImage, samplerNearest), ivec3(pos), int(lod)).x;
-                }
-
-                uint subgroupIdx = voxelIndex(subgroupPos + offset, uvec3(4u));
                 uint index = ((x + z) & 1u) + z * 2u + y * 4u;
-                for (uint i = 0u; i < finalThresholdsCount; i++) {
-                    bool passes;
-                    if (!useSubgroupSample) {
-                        passes = density >= thresholds[i];
-                    } else {
-                        passes = (densitiesAboveThresholdArr[i][(subgroupIdx) / 32u] & (1u << ((subgroupIdx) % 32u))) != 0u;
-                    }
 
+                for (uint i = 0u; i < finalThresholdsCount; i++) {
                     bool cutOff = any(greaterThan(pos, sliceCuts[i]));
-                    passes = passes && !cutOff;
+                    float densityI = !cutOff ? density : 0.001f;
+
+                    bool passes = densityI >= thresholds[i];
                     empty = empty && !passes;
                     full = full && passes;
                     voxelKeys[i] |= uint(passes) << index;
