@@ -1,12 +1,14 @@
+use std::cell::Ref;
 use crate::asset::{AssetLoadPriority, AssetType, TextureHandle};
-use crate::graphics::{CommandBuffer, PipelineBinding, Sampler};
+use crate::graphics::{BufferRef, CommandBuffer, MemoryUsage, PipelineBinding, Sampler, TextureView};
 use crate::renderer::asset::{
     ComputePipelineHandle, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly,
 };
 use crate::renderer::render_path::RenderPassParameters;
 use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResources};
-use sourcerenderer_core::gpu::{AddressMode, BarrierAccess, BarrierSync, BarrierTextureRange, BindingFrequency, Filter, Format, SampleCount, SamplerInfo, TextureDimension, TextureInfo, TextureLayout, TexturePlane, TextureSwizzle, TextureUsage, TextureViewInfo};
+use sourcerenderer_core::gpu::{AddressMode, BarrierAccess, BarrierSync, BarrierTextureRange, BindingFrequency, BufferInfo, BufferUsage, Filter, Format, QueueSharingMode, SampleCount, SamplerInfo, TextureDimension, TextureInfo, TextureLayout, TexturePlane, TextureSwizzle, TextureUsage, TextureViewInfo, WHOLE_BUFFER};
 use std::sync::Arc;
+use smallvec::SmallVec;
 
 pub struct ImageBasedLightingTextures {
     pub filtered_diffuse_environment_map_texture_name: &'static str,
@@ -193,6 +195,7 @@ impl ImageBasedLightingPreparation {
 
         // The height of the projected map has to cover a side, half of the top and half of the bottom.
         let size = info.height / 2;
+        let mips = (32 - size.leading_zeros()).max(1);
 
         pass_params.resources.create_texture(
             Self::ENVIRONMENT_MAP_TEXTURE_NAME,
@@ -202,7 +205,7 @@ impl ImageBasedLightingPreparation {
                 width: size,
                 height: size,
                 depth: 1u32,
-                mip_levels: 1u32,
+                mip_levels: mips,
                 array_length: 1u32,
                 samples: SampleCount::Samples1,
                 usage: TextureUsage::SAMPLED | TextureUsage::STORAGE,
@@ -217,26 +220,73 @@ impl ImageBasedLightingPreparation {
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(pipeline));
 
-        let cube = pass_params.resources.access_view(
+        let cube_accessor = pass_params.resources.access_texture(
             cmd_buffer,
             Self::ENVIRONMENT_MAP_TEXTURE_NAME,
+            &BarrierTextureRange {
+                base_array_layer: 0,
+                base_mip_level: 0,
+                mip_level_length: mips,
+                array_layer_length: 1
+            },
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
             TextureLayout::Storage,
             true,
-            &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+
+        let counter_buffer = cmd_buffer.create_temporary_buffer(&BufferInfo {
+            size: 8,
+            usage: BufferUsage::STORAGE,
+            sharing_mode: QueueSharingMode::Exclusive,
+        }, MemoryUsage::GPUMemory).unwrap();
+
         cmd_buffer.flush_barriers();
+        std::mem::drop(cube_accessor);
+
+        let mut mip_views = SmallVec::<[Ref<Arc<TextureView>>; 11]>::with_capacity(mips as usize);
+        assert!(mips < 11);
+        for i in 0..mips {
+            // Repeat this as a hack around the lazy view creation. Need to overhaul that.
+            // Can't hold any references at first, because later mips will create new views.
+            pass_params.resources.get_view(
+                Self::ENVIRONMENT_MAP_TEXTURE_NAME,
+                &TextureViewInfo {
+                    base_array_layer: 0,
+                    base_mip_level: i,
+                    mip_level_length: 1,
+                    array_layer_length: 1,
+                    ..Default::default()
+                },
+                HistoryResourceEntry::Current,
+            );
+        }
+        for i in 0..mips {
+            mip_views.push(pass_params.resources.get_view(
+                Self::ENVIRONMENT_MAP_TEXTURE_NAME,
+                &TextureViewInfo {
+                    base_array_layer: 0,
+                    base_mip_level: i,
+                    mip_level_length: 1,
+                    array_layer_length: 1,
+                    ..Default::default()
+                },
+                HistoryResourceEntry::Current,
+            ));
+        }
+        let mip_view_refs: SmallVec<[&TextureView; 11]> = mip_views.iter().map(|view| &***view).collect();
+
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             0u32,
             &texture.view,
         );
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1u32, cube.view());
+        cmd_buffer.bind_storage_view_array(BindingFrequency::VeryFrequent, 1u32, &mip_view_refs);
         cmd_buffer.bind_sampler(BindingFrequency::VeryFrequent, 2u32, &self.repeat_sampler);
+        cmd_buffer.bind_storage_buffer(BindingFrequency::VeryFrequent, 3u32, BufferRef::Transient(&counter_buffer), 0, WHOLE_BUFFER);
         cmd_buffer.finish_binding();
-        cmd_buffer.dispatch((size + 7) / 8, (size + 7) / 8, 6);
+        cmd_buffer.dispatch((size + 63) >> 6, (size + 63) >> 6, 6);
         cmd_buffer.end_label();
     }
 
@@ -320,9 +370,9 @@ impl ImageBasedLightingPreparation {
             true,
             HistoryResourceEntry::Current,
         );
-        std::mem::drop(texture_temp);
 
         cmd_buffer.flush_barriers();
+        std::mem::drop(texture_temp);
 
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
@@ -440,9 +490,10 @@ impl ImageBasedLightingPreparation {
         if !texture_ready || self.prepared {
             return;
         }
+        log::error!("DEPROJ DEPROJ DEPROJ");
         self.deproject_env_map(cmd_buffer, pass_params);
-        self.filter_env_map(cmd_buffer, pass_params);
-        self.prepared = true;
+        //self.filter_env_map(cmd_buffer, pass_params);
+        //self.prepared = true;
     }
 
     pub fn get_texture(&self) -> ImageBasedLightingTextures {
