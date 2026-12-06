@@ -236,17 +236,14 @@ impl ImageBasedLightingPreparation {
             HistoryResourceEntry::Current,
         );
 
-        let counter_buffer = cmd_buffer.create_temporary_buffer(&BufferInfo {
-            size: 8,
-            usage: BufferUsage::STORAGE,
-            sharing_mode: QueueSharingMode::Exclusive,
-        }, MemoryUsage::GPUMemory).unwrap();
+        let counter_buffer = cmd_buffer.upload_dynamic_data(pass_params.device, &[0u32; 6], BufferUsage::STORAGE).unwrap();
 
         cmd_buffer.flush_barriers();
         std::mem::drop(cube_accessor);
 
-        let mut mip_views = SmallVec::<[Ref<Arc<TextureView>>; 11]>::with_capacity(mips as usize);
-        assert!(mips < 11);
+        const MAX_MIPS: u32 = 11;
+        let mut mip_views = SmallVec::<[Ref<Arc<TextureView>>; MAX_MIPS as usize]>::with_capacity(mips as usize);
+        assert!(mips < MAX_MIPS);
         for i in 0..mips {
             // Repeat this as a hack around the lazy view creation. Need to overhaul that.
             // Can't hold any references at first, because later mips will create new views.
@@ -307,7 +304,7 @@ impl ImageBasedLightingPreparation {
             false,
         );
 
-        info.mip_levels = 32u32 - u32::leading_zeros(info.width);
+        info.mip_levels = (32u32 - u32::leading_zeros(info.width)).max(1);
         pass_params.resources.create_texture(
             Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
             &info,
@@ -496,10 +493,9 @@ impl ImageBasedLightingPreparation {
         if !texture_ready || self.prepared {
             return;
         }
-        log::error!("DEPROJ DEPROJ DEPROJ");
         self.deproject_env_map(cmd_buffer, pass_params);
-        //self.filter_env_map(cmd_buffer, pass_params);
-        //self.prepared = true;
+        self.filter_env_map(cmd_buffer, pass_params);
+        self.prepared = true;
     }
 
     pub fn get_texture(&self) -> ImageBasedLightingTextures {
