@@ -230,7 +230,7 @@ impl ImageBasedLightingPreparation {
                 array_layer_length: 1
             },
             BarrierSync::COMPUTE_SHADER,
-            BarrierAccess::STORAGE_WRITE,
+            BarrierAccess::STORAGE_WRITE | BarrierAccess::STORAGE_READ,
             TextureLayout::Storage,
             true,
             HistoryResourceEntry::Current,
