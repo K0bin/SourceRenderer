@@ -194,7 +194,7 @@ impl ImageBasedLightingPreparation {
         let info = texture.view.texture().unwrap().info();
 
         // The height of the projected map has to cover a side, half of the top and half of the bottom.
-        let size = info.height / 2;
+        let size = (info.height / 2).min(4096);
         let mips = (32 - size.leading_zeros()).max(1);
 
         pass_params.resources.create_texture(
@@ -241,7 +241,7 @@ impl ImageBasedLightingPreparation {
         cmd_buffer.flush_barriers();
         std::mem::drop(cube_accessor);
 
-        const MAX_MIPS: u32 = 11;
+        const MAX_MIPS: u32 = 13;
         let mut mip_views = SmallVec::<[Ref<Arc<TextureView>>; MAX_MIPS as usize]>::with_capacity(mips as usize);
         assert!(mips < MAX_MIPS);
         for i in 0..mips {
@@ -293,21 +293,23 @@ impl ImageBasedLightingPreparation {
         pass_params: &mut RenderPassParameters<'_>,
     ) {
         cmd_buffer.begin_label("Environment Map prefiltering");
-        let mut info = pass_params
+        let info = pass_params
             .resources
             .texture_info(Self::ENVIRONMENT_MAP_TEXTURE_NAME)
             .clone();
 
         pass_params.resources.create_texture(
-            Self::FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
+            Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
             &info,
             false,
         );
 
-        info.mip_levels = (32u32 - u32::leading_zeros(info.width)).max(1);
         pass_params.resources.create_texture(
-            Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
-            &info,
+            Self::FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
+            &TextureInfo {
+                mip_levels: 1,
+                ..info
+            },
             false,
         );
 
