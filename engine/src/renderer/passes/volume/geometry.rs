@@ -593,7 +593,6 @@ impl GeometryPass {
         );
         let env_specular_info =
             resources.texture_info(ibl_textures.filtered_specular_environment_map_teture_name);
-        let env_specular_mips = env_specular_info.mip_levels;
         let env_map_specular = resources.access_view(
             cmd_buffer,
             ibl_textures.filtered_specular_environment_map_teture_name,
@@ -603,6 +602,7 @@ impl GeometryPass {
             false,
             &TextureViewInfo {
                 array_layer_length: 6,
+                mip_level_length: env_specular_info.mip_levels,
                 ..Default::default()
             },
             HistoryResourceEntry::Current,
