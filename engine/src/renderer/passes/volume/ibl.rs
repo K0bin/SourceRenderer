@@ -256,7 +256,7 @@ impl ImageBasedLightingPreparation {
                     base_array_layer: 0,
                     base_mip_level: i,
                     mip_level_length: 1,
-                    array_layer_length: 1,
+                    array_layer_length: 6,
                     ..Default::default()
                 },
                 HistoryResourceEntry::Current,
@@ -269,7 +269,7 @@ impl ImageBasedLightingPreparation {
                     base_array_layer: 0,
                     base_mip_level: i,
                     mip_level_length: 1,
-                    array_layer_length: 1,
+                    array_layer_length: 6,
                     ..Default::default()
                 },
                 HistoryResourceEntry::Current,
@@ -327,7 +327,10 @@ impl ImageBasedLightingPreparation {
             BarrierAccess::SAMPLING_READ,
             TextureLayout::Sampled,
             false,
-            &TextureViewInfo::default(),
+            &TextureViewInfo {
+                array_layer_length: 6,
+                ..Default::default()
+            },
             HistoryResourceEntry::Current,
         );
         let filtered_cube = pass_params.resources.access_view(
@@ -337,7 +340,10 @@ impl ImageBasedLightingPreparation {
             BarrierAccess::STORAGE_WRITE,
             TextureLayout::Storage,
             true,
-            &TextureViewInfo::default(),
+            &TextureViewInfo {
+                array_layer_length: 6,
+                ..Default::default()
+            },
             HistoryResourceEntry::Current,
         );
         cmd_buffer.bind_sampling_view(
@@ -388,7 +394,7 @@ impl ImageBasedLightingPreparation {
                 Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
                 &TextureViewInfo {
                     mip_level_length: 1,
-                    array_layer_length: 1,
+                    array_layer_length: 6,
                     base_array_layer: 0,
                     base_mip_level: i,
                     format: None,

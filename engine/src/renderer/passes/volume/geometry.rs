@@ -585,7 +585,10 @@ impl GeometryPass {
             BarrierAccess::SAMPLING_READ,
             TextureLayout::Sampled,
             false,
-            &TextureViewInfo::default(),
+            &TextureViewInfo {
+                array_layer_length: 6,
+                ..Default::default()
+            },
             HistoryResourceEntry::Current,
         );
         let env_specular_info =
@@ -598,7 +601,10 @@ impl GeometryPass {
             BarrierAccess::SAMPLING_READ,
             TextureLayout::Sampled,
             false,
-            &TextureViewInfo::default(),
+            &TextureViewInfo {
+                array_layer_length: 6,
+                ..Default::default()
+            },
             HistoryResourceEntry::Current,
         );
 
