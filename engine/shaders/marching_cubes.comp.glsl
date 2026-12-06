@@ -125,8 +125,6 @@ const int cubeIndices[cubeIndexCount] = int[cubeIndexCount](
         3, 2, 7, 6, 4, 5, 0, 1, -1  // Top, Back, Bottom
 );
 
-shared float densities[gl_WorkGroupSize.x + 1u][gl_WorkGroupSize.y + 1u][gl_WorkGroupSize.z + 1u];
-
 void main() {
     uvec3 workgroupBase = culling ? workgroupPositions[gl_WorkGroupID.x].xyz : (gl_WorkGroupID * gl_WorkGroupSize);
     uvec3 base = workgroupBase + gl_LocalInvocationID;
@@ -155,15 +153,6 @@ void main() {
         voxelKeys[i] = 0u;
     }
 
-    for (uint x = 0u; x < gl_WorkGroupSize.x + 1u; x++) {
-        for (uint y = 0u; y < gl_WorkGroupSize.y + 1u; y++) {
-            for (uint z = 0u; z < gl_WorkGroupSize.z + 1u; z++) {
-                densities[x][y][z] = texelFetch(sampler3D(densityImage, samplerNearest), ivec3(workgroupBase + uvec3(x,y,z)), int(lod)).x;
-            }
-        }
-    }
-    barrier();
-
     bool density1AboveThreshold = false;
     bool density2AboveThreshold = false;
 
@@ -181,7 +170,7 @@ void main() {
                 uvec3 pos = base + offset;
 
                 uvec3 sampleLocalPos = gl_LocalInvocationID + offset;
-                float density = densities[sampleLocalPos.x][sampleLocalPos.y][sampleLocalPos.z];
+                float density = texelFetch(sampler3D(densityImage, samplerNearest), ivec3(pos), int(lod)).x;
 
                 uint index = ((x + z) & 1u) + z * 2u + y * 4u;
 
