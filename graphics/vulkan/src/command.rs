@@ -3,14 +3,11 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use ash::vk;
-use ash::vk::Handle;
+use ash::vk::{CopyBufferInfo2, CopyBufferToImageInfo2, Handle};
 use crossbeam_utils::atomic::AtomicCell;
 use smallvec::SmallVec;
-use sourcerenderer_core::gpu::{
-    self, Barrier, BarrierSync, BindingFrequency, Buffer as _, BufferArrayEntry,
-    QueueOwnershipTransfer, SplitBarrierWait, TexturePlane,
-};
-
+use sourcerenderer_core::gpu::{self, Barrier, BarrierSync, BindingFrequency, Buffer as _, BufferArrayEntry, BufferTextureCopyRegion, QueueOwnershipTransfer, SplitBarrierWait, TextureLayout, TexturePlane, TextureSubresource};
+use sourcerenderer_core::Vec3UI;
 use super::*;
 
 #[allow(clippy::vec_box)]
@@ -1310,17 +1307,24 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         region: &gpu::BufferCopyRegion,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
-        let copy = vk::BufferCopy {
+        let copy = vk::BufferCopy2 {
             src_offset: region.src_offset,
             dst_offset: region.dst_offset,
             size: region
                 .size
                 .min(src.info().size - region.src_offset)
                 .min(dst.info().size - region.dst_offset),
+            ..Default::default()
         };
         unsafe {
             self.device
-                .cmd_copy_buffer(self.cmd_buffer, src.handle(), dst.handle(), &[copy]);
+                .cmd_copy_buffer2(self.cmd_buffer, &CopyBufferInfo2 {
+                    src_buffer: src.handle(),
+                    dst_buffer: dst.handle(),
+                    p_regions: &copy as *const vk::BufferCopy2,
+                    region_count: 1,
+                    ..Default::default()
+                });
         }
     }
 
@@ -1328,6 +1332,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         &mut self,
         src: &VkBuffer,
         dst: &VkTexture,
+        dst_layout: TextureLayout,
         region: &gpu::BufferTextureCopyRegion,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
@@ -1344,7 +1349,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
             0
         };
 
-        let copy = vk::BufferImageCopy {
+        let copy = vk::BufferImageCopy2 {
             image_subresource: texture_subresource_to_vk_layers(
                 &region.texture_subresource,
                 format,
@@ -1363,14 +1368,75 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
                 height: region.texture_extent.y,
                 depth: region.texture_extent.z,
             },
+            ..Default::default()
         };
         unsafe {
-            self.device.cmd_copy_buffer_to_image(
+            self.device.cmd_copy_buffer_to_image2(
                 self.cmd_buffer,
-                src.handle(),
-                dst.handle(),
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                &[copy],
+                &CopyBufferToImageInfo2 {
+                    src_buffer: src.handle(),
+                    dst_image: dst.handle(),
+                    dst_image_layout: texture_layout_to_image_layout(dst_layout),
+                    p_regions: &copy as *const vk::BufferImageCopy2,
+                    region_count: 1,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+
+    unsafe fn copy_texture(
+        &mut self,
+        src: &VkTexture,
+        dst: &VkTexture,
+        src_layout: TextureLayout,
+        dst_layout: TextureLayout,
+        src_subresource: TextureSubresource,
+        dst_subresource: TextureSubresource,
+        src_offset: Vec3UI,
+        dst_offset: Vec3UI,
+        extent: Vec3UI,
+    ) {
+        let copy = vk::ImageCopy2 {
+            src_subresource: texture_subresource_to_vk_layers(
+                &src_subresource,
+                src.info().format,
+                1,
+            ),
+            dst_subresource: texture_subresource_to_vk_layers(
+                &dst_subresource,
+                dst.info().format,
+                1,
+            ),
+            src_offset: vk::Offset3D {
+                x: src_offset.x as i32,
+                y: src_offset.y as i32,
+                z: src_offset.z as i32,
+            },
+            dst_offset: vk::Offset3D {
+                x: dst_offset.x as i32,
+                y: dst_offset.y as i32,
+                z: dst_offset.z as i32,
+            },
+            extent: vk::Extent3D {
+                width: extent.x,
+                height: extent.y,
+                depth: extent.z,
+            },
+            ..Default::default()
+        };
+        unsafe {
+            self.device.cmd_copy_image2(
+                self.cmd_buffer,
+                &vk::CopyImageInfo2 {
+                    src_image: src.handle(),
+                    src_image_layout: texture_layout_to_image_layout(src_layout),
+                    dst_image: dst.handle(),
+                    dst_image_layout: texture_layout_to_image_layout(dst_layout),
+                    p_regions: &copy as *const vk::ImageCopy2,
+                    region_count: 1,
+                    ..Default::default()
+                }
             );
         }
     }

@@ -233,6 +233,7 @@ impl DearImguiRenderer {
                     command_buffer.copy_buffer_to_texture(
                         BufferRef::Transient(&data_buffer),
                         texture.as_ref(),
+                        TextureLayout::CopyDst,
                         &BufferTextureCopyRegion {
                             buffer_offset: 0,
                             buffer_row_pitch: *row_pitch as u64,
@@ -294,6 +295,7 @@ impl DearImguiRenderer {
                         command_buffer.copy_buffer_to_texture(
                             BufferRef::Transient(&data_buffer),
                             texture,
+                            TextureLayout::CopyDst,
                             &BufferTextureCopyRegion {
                                 buffer_offset: 0,
                                 buffer_row_pitch: rect.row_pitch as u64,

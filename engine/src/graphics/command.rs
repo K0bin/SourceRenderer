@@ -8,6 +8,7 @@ use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
+use sourcerenderer_core::Vec3UI;
 
 const DEBUG_FORCE_FAT_BARRIER: bool = false;
 
@@ -711,6 +712,7 @@ impl<'a> CommandBuffer<'a> {
         &mut self,
         src_buffer: BufferRef,
         texture: &Texture,
+        dst_layout: TextureLayout,
         region: &BufferTextureCopyRegion,
     ) {
         if DEBUG_FORCE_FAT_BARRIER {
@@ -725,10 +727,44 @@ impl<'a> CommandBuffer<'a> {
             self.cmd_buffer_handle.copy_buffer_to_texture(
                 buffer_handle,
                 texture.handle(),
+                dst_layout,
                 &BufferTextureCopyRegion {
                     buffer_offset: region.buffer_offset + buffer_offset,
                     ..region.clone()
                 },
+            );
+        }
+        if DEBUG_FORCE_FAT_BARRIER {
+            self.fat_barrier();
+        }
+    }
+
+    pub fn copy_texture(
+        &mut self,
+        src: &Texture,
+        dst: &Texture,
+        src_layout: TextureLayout,
+        dst_layout: TextureLayout,
+        src_subresource: TextureSubresource,
+        dst_subresource: TextureSubresource,
+        src_offset: Vec3UI,
+        dst_offset: Vec3UI,
+        extent: Vec3UI,
+    ) {
+        if DEBUG_FORCE_FAT_BARRIER {
+            self.fat_barrier();
+        }
+        unsafe {
+            self.cmd_buffer_handle.copy_texture(
+                src.handle(),
+                dst.handle(),
+                src_layout,
+                dst_layout,
+                src_subresource,
+                dst_subresource,
+                src_offset,
+                dst_offset,
+                extent,
             );
         }
         if DEBUG_FORCE_FAT_BARRIER {

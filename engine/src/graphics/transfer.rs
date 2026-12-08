@@ -691,7 +691,7 @@ impl Transfer {
                 },
 
                 TransferCopy::BufferToImage { src, dst, region } => unsafe {
-                    api_cmd_buffer.copy_buffer_to_texture(src.handle(), dst.handle(), &region);
+                    api_cmd_buffer.copy_buffer_to_texture(src.handle(), dst.handle(), TextureLayout::CopyDst, &region);
                 },
             }
 

@@ -264,9 +264,23 @@ pub trait CommandBuffer<B: GPUBackend> {
         &mut self,
         src: &B::Buffer,
         dst: &B::Texture,
+        dst_layout: TextureLayout,
         region: &BufferTextureCopyRegion,
     );
     unsafe fn copy_buffer(&mut self, src: &B::Buffer, dst: &B::Buffer, region: &BufferCopyRegion);
+
+    unsafe fn copy_texture(
+        &mut self,
+        src: &B::Texture,
+        dst: &B::Texture,
+        src_layout: TextureLayout,
+        dst_layout: TextureLayout,
+        src_subresource: TextureSubresource,
+        dst_subresource: TextureSubresource,
+        src_offset: Vec3UI,
+        dst_offset: Vec3UI,
+        extent: Vec3UI,
+    );
 
     unsafe fn copy_clear_texture(
         &mut self,

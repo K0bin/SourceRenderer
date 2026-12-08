@@ -14,22 +14,12 @@ use core::panic;
 use js_sys::wasm_bindgen::JsCast;
 use js_sys::{wasm_bindgen::JsValue, JsNullable, JsString};
 use smallvec::SmallVec;
-use sourcerenderer_core::gpu::{
-    Barrier, BarrierSync, BindingFrequency, BufferArrayEntry, SplitBarrierWait,
-};
-use sourcerenderer_core::{
-    align_up_32,
-    gpu::{self, Buffer as _, Texture as _, TextureView as _},
-};
+use sourcerenderer_core::gpu::{Barrier, BarrierSync, BindingFrequency, BufferArrayEntry, SplitBarrierWait, TextureDimension, TextureLayout, TextureSubresource};
+use sourcerenderer_core::{align_up_32, gpu::{self, Buffer as _, Texture as _, TextureView as _}, Vec3UI};
 use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::rc::Rc;
-use web_sys::{
-    GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuDevice, GpuExtent3dDict,
-    GpuIndexFormat, GpuLoadOp, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
-    GpuRenderPassDescriptor, GpuRenderPassEncoder, GpuStoreOp, GpuTexelCopyBufferInfo,
-    GpuTexelCopyTextureInfo,
-};
+use web_sys::{GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuDevice, GpuExtent3dDict, GpuIndexFormat, GpuLoadOp, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPassEncoder, GpuStoreOp, GpuTexelCopyBufferInfo, GpuTexelCopyTextureInfo, GpuTextureAspect};
 
 enum WebGPUPassEncoder {
     None,
@@ -832,6 +822,7 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
         &mut self,
         src: &WebGPUBuffer,
         dst: &WebGPUTexture,
+        _dst_layout: TextureLayout,
         region: &gpu::BufferTextureCopyRegion,
     ) {
         let recording = self.get_recording_mut();
@@ -903,6 +894,43 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
                 &dst.handle(),
                 region.dst_offset as u32,
                 region.size as u32,
+            )
+            .unwrap();
+    }
+
+    unsafe fn copy_texture(
+        &mut self,
+        src: &WebGPUTexture,
+        dst: &WebGPUTexture,
+        _src_layout: TextureLayout,
+        _dst_layout: TextureLayout,
+        src_subresource: TextureSubresource,
+        dst_subresource: TextureSubresource,
+        src_offset: Vec3UI,
+        dst_offset: Vec3UI,
+        extent: Vec3UI,
+    ) {
+        let recording = self.get_recording_mut();
+        recording.end_non_rendering_encoders();
+
+        let src_info = GpuTexelCopyTextureInfo::new(src.handle());
+        src_info.set_aspect(GpuTextureAspect::All);
+        src_info.set_mip_level(src_subresource.mip_level);
+        let src_z = if src.info().dimension == TextureDimension::Dim3D { src_offset.z } else { src_subresource.array_layer };
+        src_info.set_origin(&[js_sys::Number::from(src_offset.x), js_sys::Number::from(src_offset.y), js_sys::Number::from(src_z)]);
+
+        let dst_info = GpuTexelCopyTextureInfo::new(dst.handle());
+        dst_info.set_aspect(GpuTextureAspect::All);
+        dst_info.set_mip_level(dst_subresource.mip_level);
+        let dst_z = if dst.info().dimension == TextureDimension::Dim3D { dst_offset.z } else { dst_subresource.array_layer };
+        dst_info.set_origin(&[js_sys::Number::from(dst_offset.x), js_sys::Number::from(dst_offset.y), js_sys::Number::from(dst_z)]);
+
+        recording
+            .command_encoder
+            .copy_texture_to_texture_with_u32_sequence(
+                &src_info,
+                &dst_info,
+                &[js_sys::Number::from(extent.x), js_sys::Number::from(extent.y), js_sys::Number::from(1u32)]
             )
             .unwrap();
     }
