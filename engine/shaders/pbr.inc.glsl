@@ -3,6 +3,17 @@
 
 #include "consts.inc.glsl"
 
+// References:
+// https://github.com/KhronosGroup/GLTF-Sample-Viewer
+// https://learnopengl.com/PBR/IBL/Diffuse-irradiance
+// https://github.com/google/filament
+// https://github.com/SaschaWillems/vulkan
+// https://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_notes_v2.pdf
+//
+// Physically Based Rendering
+// Copyright (c) 2017-2018 Michał Siejak
+// MIT Licensed
+
 vec3 pbr(vec3 lightDir, vec3 viewDir, vec3 normal, vec3 f0, vec3 albedo, vec3 radiance, float roughness, float metalness, bool direct);
 float distributionGGX(vec3 normal, vec3 halfway, float roughness);
 float geometrySchlickGGX(float nDotV, float roughness, bool direct);
@@ -106,6 +117,35 @@ float ggxReflectionPDF (vec3 viewDir, vec3 lightDir, float roughness) {
     }
     // Numerically stable form of the previous PDF for viewDir.z < 0
     return ndf * (t - viewDir.z) / (2.0f * len2); // = Eq. 7 * || dm/do ||
+}
+
+// Sample point on a hemisphere.
+// See: "Physically Based Rendering" 2nd ed., section 13.6.1.
+vec3 sampleDirCosine(vec2 uniformPoint)
+{
+    const float theta = asin(sqrt(uniformPoint.x));
+    const float phi = TwoPI * uniformPoint.y;
+
+    // Cosine-weighted
+    return vec3(cos(phi) * sin(theta), sin(theta) * sin(phi), cos(theta));
+}
+
+vec3 sampleDirUniform(vec2 uniformPoint)
+{
+    const float phi = TwoPI * uniformPoint.y;
+
+    // Uniform
+    const float u1p = sqrt(max(0.0, 1.0 - uniformPoint.x * uniformPoint.x));
+    return vec3(cos(phi) * u1p, sin(phi) * u1p, uniformPoint.x);
+}
+
+// Returns a halfway vector that was sampled according to GGX
+vec3 sampleDirGGX(vec2 uniformPoint, float roughness) {
+    float phi = 2.0 * PI * uniformPoint.x;
+    float u = uniformPoint.y;
+    float a = roughness * roughness;
+    float theta = acos(sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)));
+    return vec3(cos(phi) * sin(theta), sin(theta) * sin(phi), cos(theta));
 }
 
 #endif

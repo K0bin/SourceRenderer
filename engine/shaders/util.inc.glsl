@@ -60,6 +60,36 @@ vec2 sampleHammersley(uint i, float invSamples) {
     return vec2(float(i) * invSamples, float(bitfieldReverse(i)) * invMaxU32);
 }
 
+// Calculate normalized sampling direction vector based on current fragment coordinates (gl_GlobalInvocationID.xyz).
+// This is essentially "inverse-sampling": we reconstruct what the sampling vector would be if we wanted it to "hit"
+// this particular fragment in a cubemap.
+// See: OpenGL core profile specs, section 8.13.
+//
+// UV needs to be in the range 0-1
+vec3 getSamplingVector(vec2 uv, uint slice) {
+    vec2 uv2 = 2.0 * vec2(uv.x, 1.0 - uv.y) - vec2(1.0);
+
+    vec3 ret;
+    switch (slice) {
+        case 0u: ret = vec3( 1.0, uv2.y, -uv2.x); break;
+        case 1u: ret = vec3(-1.0, uv2.y, uv2.x); break;
+        case 2u: ret = vec3(uv2.x,  1.0, uv2.y); break;
+        case 3u: ret = vec3(uv2.x, -1.0, uv2.y); break;
+        case 4u: ret = vec3(uv2.x, uv2.y,  1.0); break;
+        case 5u: ret = vec3(uv2.x, uv2.y, -1.0); break;
+    }
+    return normalize(ret);
+}
+
+mat3 getNormalMat(vec3 normal) {
+    vec3 someVec = vec3(1.0, 0.0, 0.0);
+    float dd = dot(someVec, normal);
+    float normalSomeVecDiffers = step(1e-6, 1.0 - abs(dd));
+    vec3 tangent = normalize(mix(vec3(0.0, 1.0, 0.0), cross(someVec, normal), normalSomeVecDiffers));
+    vec3 bitangent = cross(normal, tangent);
+    return mat3(tangent, bitangent, normal);
+}
+
 #ifdef FS
 vec3 reconstructNormalFS(vec2 uv, float depth, mat4 invViewProj) {
   vec3 position = worldSpacePosition(uv, depth, invViewProj);

@@ -1,10 +1,5 @@
 #version 460
 
-// Adapted from:
-// Physically Based Rendering
-// Copyright (c) 2017-2018 Michał Siejak
-// MIT Licensed
-
 #extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_nonuniform_qualifier : enable
 #extension GL_KHR_shader_subgroup_vote : enable
@@ -22,6 +17,7 @@ layout(local_size_x = 8,
 #include "descriptor_sets.inc.glsl"
 #include "util.inc.glsl"
 #include "frame_set_common.inc.glsl"
+#include "pbr.inc.glsl"
 
 layout(push_constant, std430) uniform Params {
     float roughness;
@@ -35,42 +31,9 @@ layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1, rgba16f) uniform coheren
 const uint NumSamples = 128;
 const float InvNumSamples = 1.0 / float(NumSamples);
 
-vec3 getSamplingVector()
-{
-    vec2 st = gl_GlobalInvocationID.xy/vec2(imageSize(outputTexture));
-    vec2 uv = 2.0 * vec2(st.x, 1.0-st.y) - vec2(1.0);
-
-    vec3 ret;
-    // Sadly 'switch' doesn't seem to work, at least on NVIDIA.
-    if(gl_GlobalInvocationID.z == 0)      ret = vec3(1.0,  uv.y, -uv.x);
-    else if(gl_GlobalInvocationID.z == 1) ret = vec3(-1.0, uv.y,  uv.x);
-    else if(gl_GlobalInvocationID.z == 2) ret = vec3(uv.x, 1.0, -uv.y);
-    else if(gl_GlobalInvocationID.z == 3) ret = vec3(uv.x, -1.0, uv.y);
-    else if(gl_GlobalInvocationID.z == 4) ret = vec3(uv.x, uv.y, 1.0);
-    else if(gl_GlobalInvocationID.z == 5) ret = vec3(-uv.x, uv.y, -1.0);
-    return normalize(ret);
-}
-
-mat3 getNormalMat(vec3 normal) {
-  vec3 someVec = vec3(1.0, 0.0, 0.0);
-  float dd = dot(someVec, normal);
-  float normalSomeVecDiffers = step(1e-6, 1.0 - abs(dd));
-  vec3 tangent = normalize(mix(vec3(0.0, 1.0, 0.0), cross(someVec, normal), normalSomeVecDiffers));
-  vec3 bitangent = cross(normal, tangent);
-  return mat3(tangent, bitangent, normal);
-}
-
-// Returns a halfway vector that was sampled according to GGX
-vec3 importantSampleGGX(vec2 uniformSample, float roughness) {
-    float phi = 2.0 * PI * uniformSample.x;
-    float u = uniformSample.y;
-    float a = roughness * roughness;
-    float theta = acos(sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)));
-    return vec3(sin(theta) * cos(phi), sin(theta) * sin(phi), cos(theta));
-}
-
 void main(void) {
-    vec3 normal = getSamplingVector();
+    vec2 uv = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imageSize(outputTexture));
+    vec3 normal = getSamplingVector(uv, gl_GlobalInvocationID.z);
 
     vec3 view = normal; // approximation for precomputing
     // Real Shading in Unreal Engine 4 (2013 Siggraph Epic Games)
@@ -78,23 +41,23 @@ void main(void) {
 	mat3 normalMat = getNormalMat(normal);
 
 	// Monte Carlo integration of hemispherical irradiance.
-	vec3 irradiance = vec3(0);
+	vec3 radiance = vec3(0);
 	float totalWeight = 0.0;
 	for(uint i = 0u; i < NumSamples; ++i) {
-		vec2 uniformRandomSamples  = sampleHammersley(i, InvNumSamples);
-		vec3 halfwayLocal = importantSampleGGX(uniformRandomSamples, roughness);
+		vec2 samplePos  = sampleHammersley(i, InvNumSamples);
+		vec3 halfwayLocal = sampleDirGGX(samplePos, roughness);
 		vec3 halfway = normalMat * halfwayLocal;
 		vec3 lightDir = 2.0 * dot(view, halfway) * halfway - view;
         float normalDotLight = clamp(dot(normal, lightDir), 0.0, 1.0);
         if (normalDotLight > 0.0) {
-		    irradiance += normalDotLight * textureLod(samplerCube(envMap, samplerLinear), lightDir, 0).rgb;
+            radiance += normalDotLight * textureLod(samplerCube(envMap, samplerLinear), lightDir, 0).rgb;
 		    totalWeight += normalDotLight;
         }
 	}
-	irradiance /= totalWeight;
+    radiance /= totalWeight;
 
     ivec2 imgSize = imageSize(outputTexture);
     if (gl_GlobalInvocationID.x < imgSize.x && gl_GlobalInvocationID.y < imgSize.y) {
-	    imageStore(outputTexture, ivec3(gl_GlobalInvocationID), vec4(irradiance, 1.0));
+	    imageStore(outputTexture, ivec3(gl_GlobalInvocationID), vec4(radiance, 1.0));
 	}
 }
