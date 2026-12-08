@@ -308,6 +308,8 @@ impl ImageBasedLightingPreparation {
             Self::FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
             &TextureInfo {
                 mip_levels: 1,
+                width: 32,
+                height: 32,
                 ..info
             },
             false,
