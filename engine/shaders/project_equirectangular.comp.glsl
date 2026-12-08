@@ -10,6 +10,7 @@
 #extension GL_EXT_nonuniform_qualifier : enable
 #extension GL_KHR_shader_subgroup_vote : enable
 #extension GL_KHR_shader_subgroup_arithmetic : enable
+#extension GL_EXT_shader_atomic_float : enable
 
 #ifdef DEBUG
 #extension GL_EXT_debug_printf : enable
@@ -28,15 +29,18 @@ const uint MaxMips = 11u;
 
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0) uniform texture2D envMap;
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1, rgba16f) uniform coherent imageCube outputTexture[MaxMips];
+/*layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 4) buffer irradianceSHBuffer {
+    vec3[9u] coeffs;
+} irradianceSH;*/
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 2) uniform sampler samplerRepeat;
 
 // Calculate normalized sampling direction vector based on current fragment coordinates (gl_GlobalInvocationID.xyz).
 // This is essentially "inverse-sampling": we reconstruct what the sampling vector would be if we wanted it to "hit"
 // this particular fragment in a cubemap.
 // See: OpenGL core profile specs, section 8.13.
-vec3 getSamplingVector(uvec2 texCoord, uint slice, uvec2 texSize)
+vec3 getSamplingVector(uvec2 texCoord, uint slice, uint texFaceLength)
 {
-    vec2 st = (texCoord + vec2(0.5)) / vec2(texSize);
+    vec2 st = (texCoord + vec2(0.5)) / vec2(texFaceLength);
     vec2 uv = 2.0 * vec2(st.x, 1.0 - st.y) - vec2(1.0);
 
     vec3 ret;
@@ -58,8 +62,8 @@ vec2 directionToSphericalEnvmap(vec3 dir) {
     return vec2(phi / TwoPI, theta / PI);
 }
 
-vec4 sampleSphericalEnvmap(uvec2 xy, uint slice, uvec2 texSize) {
-    vec3 v = getSamplingVector(xy, slice, texSize);
+vec4 sampleSphericalEnvmap(uvec2 xy, uint slice, uint texFaceLength) {
+    vec3 v = getSamplingVector(xy, slice, texFaceLength);
     vec2 sphericalUV = directionToSphericalEnvmap(v);
     return textureLod(sampler2D(envMap, samplerRepeat), sphericalUV, 0.0);
 }
@@ -83,8 +87,8 @@ void SpdDownsample(
 uvec2 ARmpRed8x8(uint a);
 
 void main(void) {
-    uvec2 texSize = uvec2(imageSize(outputTexture[0]));
-    uint nonZeroMips = findMSB(max(min(texSize.x, texSize.y), 1u)); // Doesn't include mip 0. findLSB(1) == 0
+    uint texLength = uint(imageSize(outputTexture[0]).x);
+    uint nonZeroMips = findMSB(texLength); // Doesn't include mip 0. findLSB(1) == 0
 
     SpdDownsample(gl_WorkGroupID.xy,
             gl_LocalInvocationIndex,
@@ -93,6 +97,97 @@ void main(void) {
             gl_GlobalInvocationID.z);
 }
 
+
+// Irradiance probe SH
+// https://cseweb.ucsd.edu/~ravir/papers/envmap/
+// https://handmade.network/p/75/monter/blog/p/7288-engine_work__global_illumination_with_irradiance_probes
+// https://andrew-pham.blog/2019/08/26/spherical-harmonics/
+void updateCoeffs(vec3 hdr, float domega, vec3 normal) {
+    /******************************************************************
+     Update the coefficients (i.e. compute the next term in the
+    integral) based on the lighting value hdr[3], the differential
+    solid angle domega and cartesian components of surface normal x,y,z
+
+    Inputs:  hdr = L(x,y,z) [note that x^2+y^2+z^2 = 1]
+              i.e. the illumination at position (x,y,z)
+
+              domega = The solid angle at the pixel corresponding to
+        (x,y,z).  For these light probes, this is given by
+
+        x,y,z  = Cartesian components of surface normal
+
+    *********************************************************************/
+
+    vec3[9u] coeffs;
+    for (uint i = 0u; i < 9u; i++) {
+        coeffs[i] = vec3(0.0);
+    }
+
+    for (uint col = 0u; col < 3u; col++) {
+        float c;
+
+        float w = hdr[col] * domega;
+
+        /* L_{00}.  Note that Y_{00} = 0.282095 */
+        c = 0.282095;
+        coeffs[0u][col] += w * c;
+
+        /* L_{1m}. -1 <= m <= 1.  The linear terms */
+        c = 0.488603;
+        coeffs[1u][col] += w * (c * normal.y); /* Y_{1-1} = 0.488603 y  */
+        coeffs[2u][col] += w * (c * normal.z); /* Y_{10}  = 0.488603 z  */
+        coeffs[3u][col] += w * (c * normal.x); /* Y_{11}  = 0.488603 x  */
+
+        /* The Quadratic terms, L_{2m} -2 <= m <= 2 */
+
+        /* First, L_{2-2}, L_{2-1}, L_{21} corresponding to xy,yz,xz */
+        c = 1.092548;
+        coeffs[4u][col] += w * (c * normal.x * normal.y); /* Y_{2-2} = 1.092548 xy */
+        coeffs[5u][col] += w * (c * normal.y * normal.z); /* Y_{2-1} = 1.092548 yz */
+        coeffs[7u][col] += w * (c * normal.x * normal.z); /* Y_{21}  = 1.092548 xz */
+
+        /* L_{20}.  Note that Y_{20} = 0.315392 (3z^2 - 1) */
+        c = 0.315392;
+        coeffs[6u][col] += w * (c * (3.0 * normal.z * normal.z - 1.0));
+
+        /* L_{22}.  Note that Y_{22} = 0.546274 (x^2 - y^2) */
+        c = 0.546274;
+        coeffs[8u][col] += w * (c * (normal.x * normal.x - normal.y * normal.y));
+    }
+
+    for (uint i = 0u; i < 9u; i++) {
+        vec3 sum = subgroupAdd(coeffs[i]);
+        if (subgroupElect()) {
+            /*atomicAdd(irradianceSH.coeffs[i].x, sum.x);
+            atomicAdd(irradianceSH.coeffs[i].y, sum.y);
+            atomicAdd(irradianceSH.coeffs[i].z, sum.z);*/
+        }
+    }
+}
+
+float sinc(float x) {
+    return abs(x) < 1.0e-4 ? 1.0 : sin(x) / x;
+}
+
+void updateIrradianceSH(vec3 radianceValue, uvec2 texPos, uint slice, uint texFaceLength) {
+    vec3 normal = getSamplingVector(texPos, slice, texFaceLength);
+
+    // One component is always -1.0 or 1.0 (see the switch in getSamplingVector)
+    // After normalization it's 1.0 / length
+    vec3 normalAbs = abs(normal);
+    float maxAxis = max(max(normalAbs.x, normalAbs.y), normalAbs.z);
+    float invLength = maxAxis;
+
+    // Cube is -1.0 to 1.0 on 2 axis => 2*2 = 4
+    float texelArea = 4.0 / float(texFaceLength * texFaceLength);
+    // domega = texelArea / length^3
+    float domega = texelArea * invLength * invLength * invLength;
+
+    updateCoeffs(radianceValue, domega, normal);
+}
+
+
+// Single pass downscaler
 // Based on: https://github.com/GPUOpen-Effects/FidelityFX-SPD/blob/master/ffx-spd/ffx_spd.h
 
 //_____________________________________________________________/\_______________________________________________________________
@@ -173,53 +268,57 @@ vec4 SpdReduceLoad4(uvec2 base, uint slice)
             slice);
 }
 
-vec4 SpdReduceLoadSourceImage4(uvec2 i0, uvec2 i1, uvec2 i2, uvec2 i3, uint slice, uvec2 texSize)
+vec4 SpdReduceLoadSourceImage4(uvec2 i0, uvec2 i1, uvec2 i2, uvec2 i3, uint slice, uint texFaceLength)
 {
-    vec4 v0 = sampleSphericalEnvmap(i0, slice, texSize);
-    vec4 v1 = sampleSphericalEnvmap(i1, slice, texSize);
-    vec4 v2 = sampleSphericalEnvmap(i2, slice, texSize);
-    vec4 v3 = sampleSphericalEnvmap(i3, slice, texSize);
+    vec4 v0 = sampleSphericalEnvmap(i0, slice, texFaceLength);
+    vec4 v1 = sampleSphericalEnvmap(i1, slice, texFaceLength);
+    vec4 v2 = sampleSphericalEnvmap(i2, slice, texFaceLength);
+    vec4 v3 = sampleSphericalEnvmap(i3, slice, texFaceLength);
     imageStore(outputTexture[0], ivec3(i0, slice), v0);
     imageStore(outputTexture[0], ivec3(i1, slice), v1);
     imageStore(outputTexture[0], ivec3(i2, slice), v2);
     imageStore(outputTexture[0], ivec3(i3, slice), v3);
+    //updateIrradianceSH(v0.xyz, i0, slice, texFaceLength);
+    //updateIrradianceSH(v1.xyz, i1, slice, texFaceLength);
+    //updateIrradianceSH(v2.xyz, i2, slice, texFaceLength);
+    //updateIrradianceSH(v3.xyz, i3, slice, texFaceLength);
     return SpdReduce4(v0, v1, v2, v3);
 }
 
-vec4 SpdReduceLoadSourceImage(uvec2 base, uint slice, uvec2 texSize)
+vec4 SpdReduceLoadSourceImage(uvec2 base, uint slice, uint texFaceLength)
 {
     return SpdReduceLoadSourceImage4(
             uvec2(base + uvec2(0, 0)),
             uvec2(base + uvec2(0, 1)),
             uvec2(base + uvec2(1, 0)),
             uvec2(base + uvec2(1, 1)),
-            slice, texSize);
+            slice, texFaceLength);
 }
 
 void SpdDownsampleMips_0_1_Intrinsics(uint x, uint y, uvec2 workGroupID, uint localInvocationIndex, uint mip, uint slice)
 {
     vec4 v[4];
 
-    uvec2 texSize = uvec2(imageSize(outputTexture[0]));
+    uint texFaceLength = uint(imageSize(outputTexture[0]).x); // It's a cubemap, just need one length
 
     ivec2 tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2, y * 2);
     ivec2 pix = ivec2(workGroupID.xy * 32) + ivec2(x, y);
-    v[0] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[0] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[0], 0, slice);
 
     tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2 + 32, y * 2);
     pix = ivec2(workGroupID.xy * 32) + ivec2(x + 16, y);
-    v[1] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[1] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[1], 0, slice);
 
     tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2, y * 2 + 32);
     pix = ivec2(workGroupID.xy * 32) + ivec2(x, y + 16);
-    v[2] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[2] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[2], 0, slice);
 
     tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2 + 32, y * 2 + 32);
     pix = ivec2(workGroupID.xy * 32) + ivec2(x + 16, y + 16);
-    v[3] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[3] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[3], 0, slice);
 
     if (mip <= 1)
@@ -254,26 +353,26 @@ void SpdDownsampleMips_0_1_LDS(uint x, uint y, uvec2 workGroupID, uint localInvo
 {
     vec4 v[4];
 
-    uvec2 texSize = uvec2(imageSize(outputTexture[0]));
+    uint texFaceLength = uint(imageSize(outputTexture[0]).x); // It's a cubemap, just need one length
 
     ivec2 tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2, y * 2);
     ivec2 pix = ivec2(workGroupID.xy * 32) + ivec2(x, y);
-    v[0] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[0] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[0], 0, slice);
 
     tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2 + 32, y * 2);
     pix = ivec2(workGroupID.xy * 32) + ivec2(x + 16, y);
-    v[1] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[1] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[1], 0, slice);
 
     tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2, y * 2 + 32);
     pix = ivec2(workGroupID.xy * 32) + ivec2(x, y + 16);
-    v[2] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[2] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[2], 0, slice);
 
     tex = ivec2(workGroupID.xy * 64) + ivec2(x * 2 + 32, y * 2 + 32);
     pix = ivec2(workGroupID.xy * 32) + ivec2(x + 16, y + 16);
-    v[3] = SpdReduceLoadSourceImage(tex, slice, texSize);
+    v[3] = SpdReduceLoadSourceImage(tex, slice, texFaceLength);
     SpdStore(pix, v[3], 0, slice);
 
     if (mip <= 1)
