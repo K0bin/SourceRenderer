@@ -369,7 +369,7 @@ impl ImageBasedLightingPreparation {
                 base_mip_level: 0u32,
                 mip_level_length: info.mip_levels,
                 base_array_layer: 0u32,
-                array_layer_length: 1u32,
+                array_layer_length: 6u32,
             },
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
