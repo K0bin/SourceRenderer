@@ -24,6 +24,7 @@ const BARYCENTRICS_EXT_NAME: &str = "VK_KHR_fragment_shader_barycentric";
 const MESH_SHADER_EXT_NAME: &str = "VK_EXT_mesh_shader";
 const SHADER_ATOMIC_FLOAT_EXT_NAME: &str = "VK_EXT_shader_atomic_float";
 const MAXIMAL_RECONVERGENCE_EXT_NAME: &str = "VK_KHR_shader_maximal_reconvergence";
+const UNIFIED_IMAGE_LAYOUTS_EXT_NAME: &str = "VK_KHR_unified_image_layouts";
 
 bitflags! {
   #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,6 +41,7 @@ bitflags! {
     const MESH_SHADER                = 0b10000000000000;
     const SHADER_ATOMIC_FLOAT        = 0b100000000000000;
     const MAXIMAL_RECONVERGENCE      = 0b1000000000000000;
+    const UNIFIED_IMAGE_LAYOUTS      = 0b10000000000000000;
     const BARYCENTRICS               = 0b1000000000000000000;
   }
 }
@@ -131,6 +133,7 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
                 HOST_IMAGE_COPY_EXT_NAME => VkAdapterExtensionSupport::HOST_IMAGE_COPY,
                 SHADER_ATOMIC_FLOAT_EXT_NAME => VkAdapterExtensionSupport::SHADER_ATOMIC_FLOAT,
                 MAXIMAL_RECONVERGENCE_EXT_NAME => VkAdapterExtensionSupport::MAXIMAL_RECONVERGENCE,
+                UNIFIED_IMAGE_LAYOUTS_EXT_NAME => VkAdapterExtensionSupport::UNIFIED_IMAGE_LAYOUTS,
                 _ => VkAdapterExtensionSupport::NONE,
             };
         }
@@ -291,6 +294,8 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
         let mut properties_mesh_shader = vk::PhysicalDeviceMeshShaderPropertiesEXT::default();
         let mut supported_features_shader_atomic_float =
             vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default();
+        let mut supported_features_unified_layouts: vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR = Default::default();
+
 
         supported_features_11.p_next = std::mem::replace(
             &mut supported_features.p_next,
@@ -404,6 +409,15 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
             );
         }
 
+        if extensions.intersects(VkAdapterExtensionSupport::UNIFIED_IMAGE_LAYOUTS) {
+            supported_features_unified_layouts.p_next = std::mem::replace(
+                &mut supported_features.p_next,
+                &mut supported_features_unified_layouts
+                    as *mut vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR
+                    as *mut c_void,
+            );
+        }
+
         unsafe {
             self.instance
                 .get_physical_device_features2(self.physical_device, &mut supported_features);
@@ -472,6 +486,8 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
         let mut features_mesh_shader = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
         let mut _features_shader_atomic_float =
             vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default();
+        let mut features_unified_layouts =
+            vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR::default();
         let mut enabled_extensions: Vec<&str> = vec![SWAPCHAIN_EXT_NAME];
 
         enabled_features
@@ -527,6 +543,17 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
 
         if extensions.contains(VkAdapterExtensionSupport::MAXIMAL_RECONVERGENCE) {
             enabled_extensions.push(MAXIMAL_RECONVERGENCE_EXT_NAME);
+        }
+
+        if extensions.intersects(VkAdapterExtensionSupport::UNIFIED_IMAGE_LAYOUTS) {
+            enabled_extensions.push(UNIFIED_IMAGE_LAYOUTS_EXT_NAME);
+            features_unified_layouts.unified_image_layouts = vk::TRUE;
+            features_unified_layouts.p_next = std::mem::replace(
+                &mut enabled_features.p_next,
+                &mut features_unified_layouts
+                    as *mut vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR
+                    as *mut c_void,
+            );
         }
 
         let supports_descriptor_indexing = supported_features_12
@@ -895,6 +922,7 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
             supported_access_flags,
             host_image_copy,
             mesh_shader,
+            unified_image_layouts: supported_features_unified_layouts.unified_image_layouts == vk::TRUE,
         });
 
         unsafe {

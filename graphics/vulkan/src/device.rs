@@ -699,6 +699,10 @@ impl gpu::Device<VkBackend> for VkDevice {
     fn create_split_barrier(&self) -> VkEvent {
         VkEvent::new(&self.device)
     }
+
+    fn cares_about_texture_layout(&self) -> bool {
+        !self.device.unified_image_layouts
+    }
 }
 
 impl Drop for VkDevice {

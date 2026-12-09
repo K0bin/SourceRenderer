@@ -606,4 +606,8 @@ impl gpu::Device<WebGPUBackend> for WebGPUDevice {
     fn create_split_barrier(&self) -> () {
         ()
     }
+
+    fn cares_about_texture_layout(&self) -> bool {
+        false
+    }
 }

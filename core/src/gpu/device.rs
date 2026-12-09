@@ -136,4 +136,6 @@ pub trait Device<B: GPUBackend> {
     fn create_query_pool(&self, count: u32) -> B::QueryPool;
 
     fn create_split_barrier(&self) -> B::SplitBarrier;
+
+    fn cares_about_texture_layout(&self) -> bool;
 }

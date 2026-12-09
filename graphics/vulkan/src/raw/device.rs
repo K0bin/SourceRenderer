@@ -38,6 +38,7 @@ pub struct RawVkDevice {
     pub supported_access_flags: vk::AccessFlags2,
     pub host_image_copy: Option<RawVkHostImageCopyEntries>,
     pub mesh_shader: Option<RawVkMeshShaderEntries>,
+    pub unified_image_layouts: bool,
 }
 
 unsafe impl Send for RawVkDevice {}
