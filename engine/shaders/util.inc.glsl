@@ -72,20 +72,18 @@ vec3 cubemapSamplingVector(vec2 uv, uint slice) {
     vec3 ret;
     switch (slice) {
         case 0u: ret = vec3( 1.0, -uv2.y, -uv2.x); break;
-        case 1u: ret = vec3(-1.0, -uv2.y, uv2.x); break;
-        case 2u: ret = vec3(uv2.x,  1.0, -uv2.y); break;
-        case 3u: ret = vec3(uv2.x, -1.0, uv2.y); break;
-        case 4u: ret = vec3(uv2.x, -uv2.y,  1.0); break;
+        case 1u: ret = vec3(-1.0, -uv2.y,  uv2.x); break;
+        case 2u: ret = vec3(uv2.x,  1.0,  uv2.y); break;
+        case 3u: ret = vec3(uv2.x, -1.0, -uv2.y); break;
+        case 4u: ret = vec3( uv2.x, -uv2.y,  1.0); break;
         case 5u: ret = vec3(-uv2.x, -uv2.y, -1.0); break;
     }
     return normalize(ret);
 }
 
 mat3 getNormalMat(vec3 normal) {
-    vec3 someVec = vec3(1.0, 0.0, 0.0);
-    float dd = dot(someVec, normal);
-    float normalSomeVecDiffers = step(1e-6, 1.0 - abs(dd));
-    vec3 tangent = normalize(mix(vec3(0.0, 1.0, 0.0), cross(someVec, normal), normalSomeVecDiffers));
+    vec3 helper = abs(normal.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    vec3 tangent = normalize(cross(helper, normal));
     vec3 bitangent = cross(normal, tangent);
     return mat3(tangent, bitangent, normal);
 }
