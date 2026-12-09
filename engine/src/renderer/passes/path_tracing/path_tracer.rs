@@ -106,8 +106,8 @@ impl PathTracerPass {
             0,
             acceleration_structure,
         );
-        cmd_buffer.bind_storage_texture(BindingFrequency::Frequent, 1, texture_uav.view());
-        cmd_buffer.bind_storage_texture(BindingFrequency::Frequent, 4, texture_uav_history.view());
+        cmd_buffer.bind_storage_view(BindingFrequency::Frequent, 1, texture_uav.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::Frequent, 4, texture_uav_history.view(), false);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             2,

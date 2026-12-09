@@ -428,13 +428,14 @@ impl<'a> CommandBuffer<'a> {
         frequency: BindingFrequency,
         binding: u32,
         textures: &[&super::TextureView],
+        as_general_layout: bool,
     ) {
         let handles: SmallVec<[&active_gpu_backend::TextureView; 4]> =
             textures.iter().map(|texture| texture.handle()).collect();
 
         unsafe {
             self.cmd_buffer_handle
-                .bind_storage_view_array(frequency, binding, &handles);
+                .bind_storage_view_array(frequency, binding, &handles, as_general_layout);
         }
     }
 
@@ -544,15 +545,16 @@ impl<'a> CommandBuffer<'a> {
         }
     }
 
-    pub fn bind_storage_texture(
+    pub fn bind_storage_view(
         &mut self,
         frequency: BindingFrequency,
         binding: u32,
         texture: &super::TextureView,
+        as_general_layout: bool,
     ) {
         unsafe {
             self.cmd_buffer_handle
-                .bind_storage_texture(frequency, binding, texture.handle());
+                .bind_storage_view(frequency, binding, texture.handle(), as_general_layout);
         }
     }
 

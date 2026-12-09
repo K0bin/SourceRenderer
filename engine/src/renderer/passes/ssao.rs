@@ -249,7 +249,7 @@ impl SsaoPass {
             depth_srv.view(),
             false,
         );
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 3, ssao_uav.view());
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 3, ssao_uav.view(), false);
         cmd_buffer.bind_sampler(
             BindingFrequency::VeryFrequent,
             4,

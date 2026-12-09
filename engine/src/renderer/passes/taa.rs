@@ -193,7 +193,7 @@ impl TAAPass {
             taa_history_srv.view(),
             false,
         );
-        cmd_buf.bind_storage_texture(BindingFrequency::VeryFrequent, 2, taa_uav.view());
+        cmd_buf.bind_storage_view(BindingFrequency::VeryFrequent, 2, taa_uav.view(), false);
         cmd_buf.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             3,
@@ -208,11 +208,12 @@ impl TAAPass {
                 false,
             );
         } else {
-            cmd_buf.bind_storage_texture(BindingFrequency::VeryFrequent, 4, &id_view.unwrap().view());
-            cmd_buf.bind_storage_texture(
+            cmd_buf.bind_storage_view(BindingFrequency::VeryFrequent, 4, &id_view.unwrap().view(), false);
+            cmd_buf.bind_storage_view(
                 BindingFrequency::VeryFrequent,
                 5,
                 barycentrics_view.unwrap().view(),
+                false,
             );
         }
         cmd_buf.finish_binding();

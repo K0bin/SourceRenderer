@@ -151,7 +151,7 @@ impl HierarchicalZPass {
             src_texture.view(),
             false,
         );
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1, dst_mip0.view());
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, dst_mip0.view(), false);
         cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch((width + 7) / 8, (height + 7) / 8, 1);
@@ -207,7 +207,7 @@ impl HierarchicalZPass {
             src_texture.view(),
             false,
         );
-        cmd_buffer.bind_storage_view_array(BindingFrequency::VeryFrequent, 1, &texture_refs);
+        cmd_buffer.bind_storage_view_array(BindingFrequency::VeryFrequent, 1, &texture_refs, false);
         cmd_buffer.bind_storage_buffer(
             BindingFrequency::VeryFrequent,
             2,

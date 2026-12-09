@@ -210,9 +210,9 @@ impl ShadingPass {
             .get_compute_pipeline(self.pipeline)
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1, ids.view());
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 2, barycentrics.view());
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 3, output.view());
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, ids.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 2, barycentrics.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 3, output.view(), false);
         cmd_buffer.bind_sampler(BindingFrequency::VeryFrequent, 4, &self.sampler);
         cmd_buffer.bind_storage_buffer(
             BindingFrequency::VeryFrequent,

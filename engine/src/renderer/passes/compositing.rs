@@ -118,7 +118,7 @@ impl CompositingPass {
             )
             .unwrap();
 
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 0, output.view());
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, output.view(), false);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             1,

@@ -98,7 +98,7 @@ impl RTShadowPass {
             0,
             acceleration_structure,
         );
-        cmd_buffer.bind_storage_texture(BindingFrequency::Frequent, 1, texture_uav.view());
+        cmd_buffer.bind_storage_view(BindingFrequency::Frequent, 1, texture_uav.view(), false);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             2,

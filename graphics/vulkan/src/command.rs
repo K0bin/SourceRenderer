@@ -558,11 +558,12 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         );
     }
 
-    unsafe fn bind_storage_texture(
+    unsafe fn bind_storage_view(
         &mut self,
         frequency: gpu::BindingFrequency,
         binding: u32,
         texture: &VkTextureView,
+        _general_layout: bool,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         self.descriptor_manager.bind(
@@ -959,6 +960,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         textures: &[&VkTextureView],
+        _general_layout: bool,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         let handles: SmallVec<[VkTextureBindingInfo; 8]> =
