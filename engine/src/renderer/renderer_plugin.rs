@@ -94,7 +94,9 @@ impl Drop for RendererResourceWrapper {
 
         let handle = self.thread_handle.take();
         if let Some(handle) = handle {
-            handle.join().unwrap();
+            if handle.join().is_err() {
+                log::error!("Renderer thread panicked");
+            }
         }
     }
 }
