@@ -595,73 +595,93 @@ impl BarrierAccess {
     }
 
     pub fn applies_to_sync_stages(self, stages: BarrierSync) -> bool {
-        (self.contains(Self::COPY_WRITE | Self::COPY_READ | Self::MEMORY_READ | Self::MEMORY_WRITE)
-            && stages.contains(BarrierSync::COPY))
-            || (self.contains(
-                Self::HOST_READ | Self::HOST_WRITE | Self::MEMORY_READ | Self::MEMORY_WRITE,
-            ) && stages.contains(BarrierSync::HOST))
-            || (self.contains(Self::VERTEX_INPUT_READ | Self::MEMORY_READ)
-                && stages.contains(BarrierSync::VERTEX_INPUT))
-            || (self.contains(Self::INDIRECT_READ | Self::MEMORY_READ)
-                && stages.contains(BarrierSync::INDIRECT))
-            || (self.contains(Self::INDEX_READ | Self::MEMORY_READ)
-                && stages.contains(BarrierSync::INDEX_INPUT))
-            || (self.contains(
-                Self::SAMPLING_READ
-                    | Self::SHADER_READ
-                    | Self::SHADER_WRITE
-                    | Self::DEPTH_STENCIL_WRITE
-                    | Self::DEPTH_STENCIL_READ
-                    | Self::RENDER_TARGET_WRITE
-                    | Self::RENDER_TARGET_READ
-                    | Self::STORAGE_READ
-                    | Self::STORAGE_WRITE
-                    | Self::CONSTANT_READ
-                    | Self::ACCELERATION_STRUCTURE_READ
-                    | Self::MEMORY_READ
-                    | Self::MEMORY_WRITE,
-            ) && stages.contains(BarrierSync::FRAGMENT_SHADER | BarrierSync::VERTEX_SHADER))
-            || (self.contains(
-                Self::SAMPLING_READ
-                    | Self::SHADER_READ
-                    | Self::SHADER_WRITE
-                    | Self::STORAGE_READ
-                    | Self::STORAGE_WRITE
-                    | Self::CONSTANT_READ
-                    | Self::ACCELERATION_STRUCTURE_READ
-                    | Self::MEMORY_READ
-                    | Self::MEMORY_WRITE,
-            ) && stages.contains(
-                BarrierSync::COMPUTE_SHADER
-                    | BarrierSync::TASK_SHADER
-                    | BarrierSync::MESH_SHADER
-                    | BarrierSync::RAY_TRACING_SHADER,
-            ))
-            || (self.contains(
-                Self::ACCELERATION_STRUCTURE_WRITE
-                    | Self::ACCELERATION_STRUCTURE_READ
-                    | Self::MEMORY_READ
-                    | Self::MEMORY_WRITE,
-            ) && stages.contains(BarrierSync::ACCELERATION_STRUCTURE_BUILD))
-            || (self.contains(
-                Self::RESOLVE_WRITE | Self::RESOLVE_READ | Self::MEMORY_READ | Self::MEMORY_WRITE,
-            ) && stages.contains(BarrierSync::RESOLVE))
-            || (self.contains(
-                Self::DEPTH_STENCIL_READ
-                    | Self::DEPTH_STENCIL_WRITE
-                    | Self::MEMORY_READ
-                    | Self::MEMORY_WRITE,
-            ) && stages.contains(BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH))
-            || (self.contains(
-                Self::RENDER_TARGET_READ
-                    | Self::RENDER_TARGET_WRITE
-                    | Self::MEMORY_READ
-                    | Self::MEMORY_WRITE,
-            ) && stages.contains(BarrierSync::RENDER_TARGET))
-            || (self.contains(Self::BLIT_WRITE | Self::BLIT_READ | Self::MEMORY_READ | Self::MEMORY_WRITE)
-                && stages.contains(BarrierSync::BLIT))
-            || (self.contains(Self::CLEAR_WRITE | Self::MEMORY_WRITE)
-                && stages.contains(BarrierSync::CLEAR))
+        let mut applies = false;
+
+        applies |= self.contains(Self::COPY_WRITE | Self::COPY_READ | Self::MEMORY_READ | Self::MEMORY_WRITE)
+            && stages.contains(BarrierSync::COPY);
+
+        applies |= self.contains(
+            Self::HOST_READ | Self::HOST_WRITE | Self::MEMORY_READ | Self::MEMORY_WRITE,
+        ) && stages.contains(BarrierSync::HOST);
+
+        applies |= self.contains(
+            Self::HOST_READ | Self::HOST_WRITE | Self::MEMORY_READ | Self::MEMORY_WRITE,
+        ) && stages.contains(BarrierSync::HOST);
+
+        applies |= self.contains(Self::VERTEX_INPUT_READ | Self::MEMORY_READ)
+            && stages.contains(BarrierSync::VERTEX_INPUT);
+
+        applies |= self.contains(Self::INDIRECT_READ | Self::MEMORY_READ)
+            && stages.contains(BarrierSync::INDIRECT);
+
+        applies |= self.contains(Self::INDEX_READ | Self::MEMORY_READ)
+            && stages.contains(BarrierSync::INDEX_INPUT);
+
+        applies |= self.contains(
+            Self::SAMPLING_READ
+                | Self::SHADER_READ
+                | Self::SHADER_WRITE
+                | Self::DEPTH_STENCIL_WRITE
+                | Self::DEPTH_STENCIL_READ
+                | Self::RENDER_TARGET_WRITE
+                | Self::RENDER_TARGET_READ
+                | Self::STORAGE_READ
+                | Self::STORAGE_WRITE
+                | Self::CONSTANT_READ
+                | Self::ACCELERATION_STRUCTURE_READ
+                | Self::MEMORY_READ
+                | Self::MEMORY_WRITE,
+        ) && stages.contains(BarrierSync::FRAGMENT_SHADER | BarrierSync::VERTEX_SHADER);
+
+        applies |= self.contains(
+            Self::SAMPLING_READ
+                | Self::SHADER_READ
+                | Self::SHADER_WRITE
+                | Self::STORAGE_READ
+                | Self::STORAGE_WRITE
+                | Self::CONSTANT_READ
+                | Self::ACCELERATION_STRUCTURE_READ
+                | Self::MEMORY_READ
+                | Self::MEMORY_WRITE,
+        ) && stages.contains(
+            BarrierSync::COMPUTE_SHADER
+                | BarrierSync::TASK_SHADER
+                | BarrierSync::MESH_SHADER
+                | BarrierSync::RAY_TRACING_SHADER,
+        );
+
+        applies |= self.contains(
+            Self::ACCELERATION_STRUCTURE_WRITE
+                | Self::ACCELERATION_STRUCTURE_READ
+                | Self::MEMORY_READ
+                | Self::MEMORY_WRITE,
+        ) && stages.contains(BarrierSync::ACCELERATION_STRUCTURE_BUILD);
+
+        applies |= self.contains(
+            Self::RESOLVE_WRITE | Self::RESOLVE_READ | Self::MEMORY_READ | Self::MEMORY_WRITE,
+        ) && stages.contains(BarrierSync::RESOLVE);
+
+        applies |= self.contains(
+            Self::DEPTH_STENCIL_READ
+                | Self::DEPTH_STENCIL_WRITE
+                | Self::MEMORY_READ
+                | Self::MEMORY_WRITE,
+        ) && stages.contains(BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH);
+
+        applies |= self.contains(
+            Self::RENDER_TARGET_READ
+                | Self::RENDER_TARGET_WRITE
+                | Self::MEMORY_READ
+                | Self::MEMORY_WRITE,
+        ) && stages.contains(BarrierSync::RENDER_TARGET);
+
+        applies |= self.contains(Self::BLIT_WRITE | Self::BLIT_READ | Self::MEMORY_READ | Self::MEMORY_WRITE)
+            && stages.contains(BarrierSync::BLIT);
+
+        applies |= self.contains(Self::CLEAR_WRITE | Self::MEMORY_WRITE)
+            && stages.contains(BarrierSync::CLEAR);
+
+        applies
     }
 }
 
