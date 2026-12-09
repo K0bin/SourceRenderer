@@ -131,11 +131,13 @@ impl SsrPass {
             BindingFrequency::VeryFrequent,
             1,
             color_srv.view(),
+            false,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             2,
             depth_srv.view(),
+            false,
         );
         if visibility_buffer {
             cmd_buffer.bind_storage_texture(

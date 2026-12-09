@@ -8,7 +8,6 @@ use ash::vk;
 use bitflags::bitflags;
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu;
-
 use super::*;
 
 // TODO: clean up descriptor management
@@ -446,9 +445,9 @@ impl VkDescriptorSet {
                         binding,
                     );
                     let texture_info = vk::DescriptorImageInfo {
-                        image_view: *texture,
+                        image_view: texture.view,
                         sampler: vk::Sampler::null(),
-                        image_layout: vk::ImageLayout::GENERAL,
+                        image_layout: texture.layout,
                     };
                     image_writes.push(texture_info);
                     write.p_image_info = unsafe {
@@ -470,9 +469,9 @@ impl VkDescriptorSet {
 
                     for texture in textures {
                         let texture_info = vk::DescriptorImageInfo {
-                            image_view: *texture,
+                            image_view: texture.view,
                             sampler: vk::Sampler::null(),
-                            image_layout: vk::ImageLayout::GENERAL,
+                            image_layout: texture.layout,
                         };
                         image_writes.push(texture_info);
                     }
@@ -564,9 +563,9 @@ impl VkDescriptorSet {
                         "Descriptor binding in slot {} does not match layout. (left is layout)", binding
                     );
                     let texture_info = vk::DescriptorImageInfo {
-                        image_view: *texture,
+                        image_view: texture.view,
                         sampler: vk::Sampler::null(),
-                        image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                        image_layout: texture.layout,
                     };
                     image_writes.push(texture_info);
                     write.p_image_info = unsafe {
@@ -587,9 +586,9 @@ impl VkDescriptorSet {
 
                     for texture in textures {
                         let texture_info = vk::DescriptorImageInfo {
-                            image_view: *texture,
+                            image_view: texture.view,
                             sampler: vk::Sampler::null(),
-                            image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                            image_layout: texture.layout,
                         };
                         image_writes.push(texture_info);
                     }
@@ -729,16 +728,22 @@ pub(crate) struct VkBufferBindingInfo {
 }
 
 #[derive(Hash, Eq, PartialEq, Clone, Debug)]
+pub(crate) struct VkTextureBindingInfo {
+    pub(crate) view: vk::ImageView,
+    pub(crate) layout: vk::ImageLayout,
+}
+
+#[derive(Hash, Eq, PartialEq, Clone, Debug)]
 pub(crate) enum VkBoundResource {
     None,
     UniformBuffer(VkBufferBindingInfo),
     UniformBufferArray(SmallVec<[VkBufferBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
     StorageBuffer(VkBufferBindingInfo),
     StorageBufferArray(SmallVec<[VkBufferBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
-    StorageTexture(vk::ImageView),
-    StorageTextureArray(SmallVec<[vk::ImageView; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
-    SampledTexture(vk::ImageView),
-    SampledTextureArray(SmallVec<[vk::ImageView; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    StorageTexture(VkTextureBindingInfo),
+    StorageTextureArray(SmallVec<[VkTextureBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    SampledTexture(VkTextureBindingInfo),
+    SampledTextureArray(SmallVec<[VkTextureBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
     Sampler(vk::Sampler),
     AccelerationStructure(vk::AccelerationStructureKHR),
 }
@@ -757,10 +762,10 @@ pub(crate) enum VkBoundResourceRef<'a> {
     UniformBufferArray(&'a [VkBufferBindingInfo]),
     StorageBuffer(VkBufferBindingInfo),
     StorageBufferArray(&'a [VkBufferBindingInfo]),
-    StorageTexture(vk::ImageView),
-    StorageTextureArray(&'a [vk::ImageView]),
-    SampledTexture(vk::ImageView),
-    SampledTextureArray(&'a [vk::ImageView]),
+    StorageTexture(VkTextureBindingInfo),
+    StorageTextureArray(&'a [VkTextureBindingInfo]),
+    SampledTexture(VkTextureBindingInfo),
+    SampledTextureArray(&'a [VkTextureBindingInfo]),
     Sampler(vk::Sampler),
     AccelerationStructure(vk::AccelerationStructureKHR),
 }
@@ -777,8 +782,8 @@ impl From<&VkBoundResourceRef<'_>> for VkBoundResource {
             VkBoundResourceRef::None => VkBoundResource::None,
             VkBoundResourceRef::UniformBuffer(info) => VkBoundResource::UniformBuffer(info.clone()),
             VkBoundResourceRef::StorageBuffer(info) => VkBoundResource::StorageBuffer(info.clone()),
-            VkBoundResourceRef::StorageTexture(view) => VkBoundResource::StorageTexture(*view),
-            VkBoundResourceRef::SampledTexture(view) => VkBoundResource::SampledTexture(*view),
+            VkBoundResourceRef::StorageTexture(info) => VkBoundResource::StorageTexture(info.clone()),
+            VkBoundResourceRef::SampledTexture(info) => VkBoundResource::SampledTexture(info.clone()),
             VkBoundResourceRef::Sampler(sampler) => VkBoundResource::Sampler(*sampler),
             VkBoundResourceRef::AccelerationStructure(accel) => {
                 VkBoundResource::AccelerationStructure(*accel)
@@ -800,10 +805,10 @@ impl From<&VkBoundResourceRef<'_>> for VkBoundResource {
                     .collect(),
             ),
             VkBoundResourceRef::StorageTextureArray(arr) => {
-                VkBoundResource::StorageTextureArray(arr.iter().map(|a| *a).collect())
+                VkBoundResource::StorageTextureArray(arr.iter().map(|a| a.clone()).collect())
             }
             VkBoundResourceRef::SampledTextureArray(arr) => {
-                VkBoundResource::SampledTextureArray(arr.iter().map(|a| *a).collect())
+                VkBoundResource::SampledTextureArray(arr.iter().map(|a| a.clone()).collect())
             }
         }
     }

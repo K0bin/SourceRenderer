@@ -97,6 +97,7 @@ impl BlitPass {
             BindingFrequency::VeryFrequent,
             0,
             src_view,
+            false,
         );
         cmd_buffer.bind_sampler(
             BindingFrequency::VeryFrequent,

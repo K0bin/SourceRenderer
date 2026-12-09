@@ -150,6 +150,7 @@ impl DrawPrepPass {
                 BindingFrequency::VeryFrequent,
                 2,
                 hi_z.view(),
+                false,
             );
             let culling_pipeline = pass_params
                 .assets

@@ -238,17 +238,20 @@ impl SSSPass {
             BindingFrequency::VeryFrequent,
             0,
             color_view.view(),
+            false,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             4,
             sss_intensity_view.view(),
+            false,
         );
         cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1, sss_temp_uav.view());
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             2,
             depth_srv.view(),
+            false,
         );
         cmd_buffer.bind_uniform_buffer(
             BindingFrequency::VeryFrequent,
@@ -309,6 +312,7 @@ impl SSSPass {
             BindingFrequency::VeryFrequent,
             0,
             sss_temp_srv.view(),
+            false,
         );
         cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1, sss_uav.view());
         cmd_buffer.finish_binding();

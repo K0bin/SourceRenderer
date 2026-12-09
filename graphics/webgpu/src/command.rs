@@ -485,6 +485,7 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         texture: &WebGPUTextureView,
+        _general_layout: bool,
     ) {
         let binding_manager = &mut self.get_recording_mut().binding_manager;
         binding_manager.bind(

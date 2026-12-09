@@ -699,6 +699,7 @@ impl GeometryPass {
             BindingFrequency::Frequent,
             0u32,
             env_map_specular.view(),
+            false,
         );
         cmd_buffer.finish_binding();
         cmd_buffer.draw(3u32, 1u32, 0u32, 0u32);
@@ -710,16 +711,19 @@ impl GeometryPass {
                 BindingFrequency::Frequent,
                 4u32,
                 env_map_diffuse.view(),
+                false,
             );
             cmd_buffer.bind_sampling_view(
                 BindingFrequency::Frequent,
                 5u32,
                 env_map_specular.view(),
+                false,
             );
             cmd_buffer.bind_sampling_view(
                 BindingFrequency::Frequent,
                 6u32,
                 integration_lut.view(),
+                false,
             );
 
             for drawable in params.scene.scene.volume_mesh_instances() {
@@ -820,16 +824,19 @@ impl GeometryPass {
                 BindingFrequency::Frequent,
                 1u32,
                 &assets.get_placeholder_texture_white().view,
+                false,
             );
             cmd_buffer.bind_sampling_view(
                 BindingFrequency::Frequent,
                 2u32,
                 &assets.get_placeholder_texture_white().view,
+                false,
             );
             cmd_buffer.bind_sampling_view(
                 BindingFrequency::Frequent,
                 3u32,
                 &assets.get_placeholder_texture_black().view,
+                false,
             );
             return;
         }
@@ -849,6 +856,7 @@ impl GeometryPass {
                     BindingFrequency::Frequent,
                     1u32,
                     &albedo_texture.view,
+                    false,
                 );
 
                 let roughness_texture = roughness
@@ -860,6 +868,7 @@ impl GeometryPass {
                     BindingFrequency::Frequent,
                     2u32,
                     &roughness_texture.view,
+                    false,
                 );
 
                 let metalness_texture = metalness
@@ -871,6 +880,7 @@ impl GeometryPass {
                     BindingFrequency::Frequent,
                     3u32,
                     &metalness_texture.view,
+                    false,
                 );
             },
             _ => panic!("Unexpected material"),
@@ -926,6 +936,7 @@ impl GeometryPass {
             BindingFrequency::Frequent,
             0u32,
             &volume_texture.view,
+            false,
         );
         Self::bind_material(cmd_buffer, assets, drawable.material_handle);
 

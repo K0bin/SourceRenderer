@@ -103,11 +103,13 @@ impl RTShadowPass {
             BindingFrequency::Frequent,
             2,
             depth.view(),
+            false,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             3,
             blue_noise,
+            false,
         );
         cmd_buffer.bind_sampler(
             BindingFrequency::Frequent,

@@ -6,7 +6,7 @@ use ash::vk;
 use ash::vk::{CopyBufferInfo2, CopyBufferToImageInfo2, Handle};
 use crossbeam_utils::atomic::AtomicCell;
 use smallvec::SmallVec;
-use sourcerenderer_core::gpu::{self, Barrier, BarrierSync, BindingFrequency, Buffer as _, BufferArrayEntry, BufferTextureCopyRegion, QueueOwnershipTransfer, SplitBarrierWait, TextureLayout, TexturePlane, TextureSubresource};
+use sourcerenderer_core::gpu::{self, Barrier, BarrierSync, BindingFrequency, Buffer as _, BufferArrayEntry, QueueOwnershipTransfer, SplitBarrierWait, TextureLayout, TexturePlane, TextureSubresource};
 use sourcerenderer_core::Vec3UI;
 use super::*;
 
@@ -437,12 +437,16 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         texture: &VkTextureView,
+        general_layout: bool,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         self.descriptor_manager.bind(
             frequency,
             binding,
-            VkBoundResourceRef::SampledTexture(texture.view_handle()),
+            VkBoundResourceRef::SampledTexture(VkTextureBindingInfo {
+                view: texture.view_handle(),
+                layout: if general_layout { vk::ImageLayout::GENERAL } else { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL },
+            }),
         );
     }
 
@@ -564,7 +568,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         self.descriptor_manager.bind(
             frequency,
             binding,
-            VkBoundResourceRef::StorageTexture(texture.view_handle()),
+            VkBoundResourceRef::StorageTexture(VkTextureBindingInfo { view: texture.view_handle(), layout: vk::ImageLayout::GENERAL }),
         );
     }
 
@@ -957,8 +961,8 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         textures: &[&VkTextureView],
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
-        let handles: SmallVec<[vk::ImageView; 8]> =
-            textures.iter().map(|tv| tv.view_handle()).collect();
+        let handles: SmallVec<[VkTextureBindingInfo; 8]> =
+            textures.iter().map(|tv| VkTextureBindingInfo { view: tv.view_handle(), layout: vk::ImageLayout::GENERAL }).collect();
         self.descriptor_manager.bind(
             frequency,
             binding,

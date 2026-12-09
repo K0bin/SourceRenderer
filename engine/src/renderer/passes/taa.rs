@@ -185,23 +185,27 @@ impl TAAPass {
             BindingFrequency::VeryFrequent,
             0,
             output_srv.view(),
+            false,
         );
         cmd_buf.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             1,
             taa_history_srv.view(),
+            false,
         );
         cmd_buf.bind_storage_texture(BindingFrequency::VeryFrequent, 2, taa_uav.view());
         cmd_buf.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             3,
             depth_srv.view(),
+            false,
         );
         if !visibility_buffer {
             cmd_buf.bind_sampling_view(
                 BindingFrequency::VeryFrequent,
                 4,
                 motion_srv.unwrap().view(),
+                false,
             );
         } else {
             cmd_buf.bind_storage_texture(BindingFrequency::VeryFrequent, 4, &id_view.unwrap().view());

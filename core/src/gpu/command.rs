@@ -186,6 +186,7 @@ pub trait CommandBuffer<B: GPUBackend> {
         frequency: BindingFrequency,
         binding: u32,
         texture: &B::TextureView,
+        general_layout: bool,
     );
     unsafe fn bind_storage_view_array(
         &mut self,

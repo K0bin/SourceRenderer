@@ -412,12 +412,14 @@ impl GeometryPass {
             BindingFrequency::Frequent,
             0,
             &lightmap.view,
+            false,
         );
         cmd_buffer.bind_sampler(BindingFrequency::Frequent, 1, &self.sampler);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             2,
             &shadows,
+            false,
         );
         cmd_buffer.bind_storage_buffer(
             BindingFrequency::Frequent,
@@ -429,7 +431,8 @@ impl GeometryPass {
         cmd_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             4,
-            ssao.view()
+            ssao.view(),
+            false,
         );
         //cmd_buffer.bind_storage_buffer(BindingFrequency::Frequent, 5, clusters);
 

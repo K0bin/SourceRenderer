@@ -161,11 +161,13 @@ impl CompositingPass {
             BindingFrequency::VeryFrequent,
             0u32,
             color_view.view(),
+            false,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             1u32,
             ssao_view.view(),
+            false,
         );
 
         cmd_buffer.finish_binding();

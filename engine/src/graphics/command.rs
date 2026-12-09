@@ -415,10 +415,11 @@ impl<'a> CommandBuffer<'a> {
         frequency: BindingFrequency,
         binding: u32,
         texture: &super::TextureView,
+        general_layout: bool,
     ) {
         unsafe {
             self.cmd_buffer_handle
-                .bind_sampling_view(frequency, binding, texture.handle());
+                .bind_sampling_view(frequency, binding, texture.handle(), general_layout);
         }
     }
 

@@ -225,24 +225,28 @@ impl ShadingPass {
             BindingFrequency::VeryFrequent,
             6,
             &pass_params.scene.lightmap.unwrap().view,
+            false,
         );
         if let Some(shadows) = shadows {
             cmd_buffer.bind_sampling_view(
                 BindingFrequency::VeryFrequent,
                 7,
                 shadows.view(),
+                false,
             );
         }
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             8,
             ssao.view(),
+            false,
         );
 
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             9,
             shadow_map.view(),
+            false,
         );
         cmd_buffer.bind_sampler(
             BindingFrequency::VeryFrequent,

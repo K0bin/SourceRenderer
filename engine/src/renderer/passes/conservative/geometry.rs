@@ -310,6 +310,7 @@ impl GeometryPass {
                         } else {
                             &assets.get_placeholder_texture_white().view
                         },
+                        false,
                     );
                     command_buffer.bind_sampler(BindingFrequency::Frequent, 1, &self.sampler);
                     if let Some(shadows) = shadows {
@@ -317,6 +318,7 @@ impl GeometryPass {
                             BindingFrequency::Frequent,
                             2,
                             &shadows,
+                            false,
                         );
                     }
                     command_buffer.bind_storage_buffer(
@@ -330,6 +332,7 @@ impl GeometryPass {
                         BindingFrequency::Frequent,
                         4,
                         &ssao,
+                        false,
                     );
                     command_buffer.bind_storage_buffer(
                         BindingFrequency::Frequent,
@@ -415,16 +418,19 @@ impl GeometryPass {
                                 BindingFrequency::VeryFrequent,
                                 0,
                                 &assets.get_placeholder_texture_white().view,
+                                false,
                             );
                             command_buffer.bind_sampling_view(
                                 BindingFrequency::VeryFrequent,
                                 1,
                                 &assets.get_placeholder_texture_white().view,
+                                false,
                             );
                             command_buffer.bind_sampling_view(
                                 BindingFrequency::VeryFrequent,
                                 2,
                                 &assets.get_placeholder_texture_white().view,
+                                false,
                             );
 
                             let albedo_value = material.get("albedo").unwrap();
@@ -435,6 +441,7 @@ impl GeometryPass {
                                         BindingFrequency::VeryFrequent,
                                         0,
                                         albedo_view,
+                                        false,
                                     );
                                     material_info.albedo_texture_index = 0;
                                 }
@@ -449,6 +456,7 @@ impl GeometryPass {
                                         BindingFrequency::VeryFrequent,
                                         1,
                                         roughness_view,
+                                        false,
                                     );
                                 }
                                 Some(RendererMaterialValue::Vec4(_)) => unimplemented!(),
@@ -468,6 +476,7 @@ impl GeometryPass {
                                         BindingFrequency::VeryFrequent,
                                         2,
                                         metalness_view,
+                                        false,
                                     );
                                 }
                                 Some(RendererMaterialValue::Vec4(_)) => unimplemented!(),

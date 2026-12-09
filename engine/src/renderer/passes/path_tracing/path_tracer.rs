@@ -112,6 +112,7 @@ impl PathTracerPass {
             BindingFrequency::Frequent,
             2,
             blue_noise,
+            false,
         );
         cmd_buffer.bind_sampler(
             BindingFrequency::Frequent,

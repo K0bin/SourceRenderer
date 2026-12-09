@@ -123,11 +123,13 @@ impl CompositingPass {
             BindingFrequency::VeryFrequent,
             1,
             input_image.view(),
+            false,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             2,
             ssr.view(),
+            false,
         );
         cmd_buffer.bind_uniform_buffer(
             BindingFrequency::VeryFrequent,
