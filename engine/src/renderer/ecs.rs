@@ -64,7 +64,7 @@ impl Default for VolumeRendererOptions {
             ambient_occlusion: AmbientOcclusionOption::VBAO,
             // 1.5cm (0.015) is typical for human skin but that assumes 1 = 1m and a head actually has the
             // dimensions of a head. Our models can end up being much larger so pick something big.
-            sss_width: 0.5,
+            sss_width: 1.2,
         }
     }
 }
