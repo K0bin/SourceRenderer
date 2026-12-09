@@ -246,7 +246,7 @@ impl GeometryPass {
                         BindingFrequency::Frequent,
                         0,
                         albedo_view,
-                        false,
+                        TextureLayout::Sampled,
                     );
                 }
             }

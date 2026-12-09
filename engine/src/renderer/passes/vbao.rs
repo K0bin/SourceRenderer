@@ -128,24 +128,24 @@ impl VbaoPass {
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
         cmd_buffer.flush_barriers();
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, ssao_uav.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, ssao_uav.view(), TextureLayout::Storage);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             1,
             depth_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             2,
             color_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             3,
             view_space_normals_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.set_push_constant_data(&[PushConsts {
             sample_count: 4,

@@ -499,7 +499,7 @@ impl DearImguiRenderer {
                                 &(self.textures.get(id).unwrap().1)
                             }
                         };
-                        command_buffer.bind_sampling_view(BindingFrequency::VeryFrequent, 0, view, false);
+                        command_buffer.bind_sampling_view(BindingFrequency::VeryFrequent, 0, view, TextureLayout::Sampled);
 
                         command_buffer.finish_binding();
 

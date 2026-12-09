@@ -185,35 +185,35 @@ impl TAAPass {
             BindingFrequency::VeryFrequent,
             0,
             output_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buf.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             1,
             taa_history_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
-        cmd_buf.bind_storage_view(BindingFrequency::VeryFrequent, 2, taa_uav.view(), false);
+        cmd_buf.bind_storage_view(BindingFrequency::VeryFrequent, 2, taa_uav.view(), TextureLayout::Storage);
         cmd_buf.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             3,
             depth_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         if !visibility_buffer {
             cmd_buf.bind_sampling_view(
                 BindingFrequency::VeryFrequent,
                 4,
                 motion_srv.unwrap().view(),
-                false,
+                TextureLayout::Sampled,
             );
         } else {
-            cmd_buf.bind_storage_view(BindingFrequency::VeryFrequent, 4, &id_view.unwrap().view(), false);
+            cmd_buf.bind_storage_view(BindingFrequency::VeryFrequent, 4, &id_view.unwrap().view(), TextureLayout::Storage);
             cmd_buf.bind_storage_view(
                 BindingFrequency::VeryFrequent,
                 5,
                 barycentrics_view.unwrap().view(),
-                false,
+                TextureLayout::Sampled,
             );
         }
         cmd_buf.finish_binding();

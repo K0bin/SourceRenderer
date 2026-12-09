@@ -100,8 +100,8 @@ impl SharpenPass {
             0,
             WHOLE_BUFFER,
         );
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, input_image_uav.view(), false);
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, sharpen_uav.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, input_image_uav.view(), TextureLayout::Storage);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, sharpen_uav.view(), TextureLayout::Storage);
         cmd_buffer.finish_binding();
 
         let info = sharpen_uav.texture().info();

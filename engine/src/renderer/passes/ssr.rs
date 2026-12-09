@@ -126,31 +126,31 @@ impl SsrPass {
         cmd_buffer.begin_label("SSR pass");
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
         cmd_buffer.flush_barriers();
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, ssr_uav.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, ssr_uav.view(), TextureLayout::Storage);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             1,
             color_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             2,
             depth_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         if visibility_buffer {
             cmd_buffer.bind_storage_view(
                 BindingFrequency::VeryFrequent,
                 3,
                 ids.as_ref().unwrap().view(),
-                false,
+                TextureLayout::Sampled,
             );
             cmd_buffer.bind_storage_view(
                 BindingFrequency::VeryFrequent,
                 4,
                 barycentrics.as_ref().unwrap().view(),
-                false,
+                TextureLayout::Sampled,
             );
         }
         cmd_buffer.bind_sampler(

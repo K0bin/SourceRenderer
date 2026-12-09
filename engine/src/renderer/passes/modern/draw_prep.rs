@@ -150,7 +150,7 @@ impl DrawPrepPass {
                 BindingFrequency::VeryFrequent,
                 2,
                 hi_z.view(),
-                false,
+                TextureLayout::Sampled,
             );
             let culling_pipeline = pass_params
                 .assets

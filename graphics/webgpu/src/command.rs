@@ -485,7 +485,7 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         texture: &WebGPUTextureView,
-        _general_layout: bool,
+        _texture_layout: TextureLayout,
     ) {
         let binding_manager = &mut self.get_recording_mut().binding_manager;
         binding_manager.bind(
@@ -500,7 +500,7 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
         _frequency: gpu::BindingFrequency,
         _binding: u32,
         _textures: &[&WebGPUTextureView],
-        _as_general_layout: bool,
+        _texture_layout: TextureLayout,
     ) {
         panic!("WebGPU does not support binding arrays");
     }
@@ -552,7 +552,7 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         texture: &WebGPUTextureView,
-        _as_general_layout: bool,
+        _texture_layout: TextureLayout,
     ) {
         let binding_manager = &mut self.get_recording_mut().binding_manager;
         binding_manager.bind(

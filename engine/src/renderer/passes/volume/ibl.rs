@@ -133,7 +133,7 @@ impl ImageBasedLightingPreparation {
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(pipeline));
 
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0u32, lut.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0u32, lut.view(), TextureLayout::Storage);
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch((512 + 7) / 8, (512 + 7) / 8, 6);
         cmd_buffer.end_label();
@@ -279,9 +279,9 @@ impl ImageBasedLightingPreparation {
             BindingFrequency::VeryFrequent,
             0u32,
             &texture.view,
-            false,
+            TextureLayout::Storage,
         );
-        cmd_buffer.bind_storage_view_array(BindingFrequency::VeryFrequent, 1u32, &mip_view_refs, false);
+        cmd_buffer.bind_storage_view_array(BindingFrequency::VeryFrequent, 1u32, &mip_view_refs, TextureLayout::Storage);
         cmd_buffer.bind_sampler(BindingFrequency::VeryFrequent, 2u32, &self.repeat_sampler);
         cmd_buffer.bind_storage_buffer(BindingFrequency::VeryFrequent, 3u32, BufferRef::Transient(&counter_buffer), 0, WHOLE_BUFFER);
         cmd_buffer.finish_binding();
@@ -332,7 +332,7 @@ impl ImageBasedLightingPreparation {
             Self::ENVIRONMENT_MAP_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER | BarrierSync::COPY,
             BarrierAccess::SAMPLING_READ | BarrierAccess::COPY_READ,
-            TextureLayout::General,
+            TextureLayout::GeneralReadOnly,
             false,
             &TextureViewInfo {
                 array_layer_length: 6,
@@ -377,7 +377,7 @@ impl ImageBasedLightingPreparation {
             cmd_buffer.copy_texture(
                 cube.texture(),
                 filtered_cube_specular.texture(),
-                TextureLayout::General,
+                TextureLayout::GeneralReadOnly,
                 TextureLayout::General,
                 TextureSubresource {
                     array_layer: face,
@@ -398,9 +398,9 @@ impl ImageBasedLightingPreparation {
             BindingFrequency::VeryFrequent,
             0u32,
             cube.view(),
-            true,
+            TextureLayout::GeneralReadOnly,
         );
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1u32, filtered_cube_diffuse.view(), true);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1u32, filtered_cube_diffuse.view(), TextureLayout::General);
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch((info_diffuse.width + 7) / 8, (info_diffuse.height + 7) / 8, 6);
 
@@ -409,13 +409,6 @@ impl ImageBasedLightingPreparation {
             .get_compute_pipeline(self.prefilter_specular_pipeline)
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(pipeline));
-
-        cmd_buffer.bind_sampling_view(
-            BindingFrequency::VeryFrequent,
-            0u32,
-            cube.view(),
-            true,
-        );
 
         for i in 1..info_specular.mip_levels {
             cmd_buffer.set_push_constant_data(
@@ -434,7 +427,7 @@ impl ImageBasedLightingPreparation {
                 },
                 HistoryResourceEntry::Current,
             );
-            cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1u32, &output_view, true);
+            cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1u32, &output_view, TextureLayout::General);
             cmd_buffer.finish_binding();
             cmd_buffer.dispatch(((info_specular.width >> i).max(1) + 7) / 8, ((info_specular.height >> i) + 7).max(1) / 8, 6);
         }

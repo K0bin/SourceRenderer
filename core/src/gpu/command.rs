@@ -186,14 +186,14 @@ pub trait CommandBuffer<B: GPUBackend> {
         frequency: BindingFrequency,
         binding: u32,
         texture: &B::TextureView,
-        general_layout: bool,
+        texture_layout: TextureLayout,
     );
     unsafe fn bind_storage_view_array(
         &mut self,
         frequency: BindingFrequency,
         binding: u32,
         textures: &[&B::TextureView],
-        general_layout: bool,
+        texture_layout: TextureLayout,
     );
     unsafe fn bind_uniform_buffer(
         &mut self,
@@ -228,7 +228,7 @@ pub trait CommandBuffer<B: GPUBackend> {
         frequency: BindingFrequency,
         binding: u32,
         texture: &B::TextureView,
-        general_layout: bool,
+        texture_layout: TextureLayout,
     );
     unsafe fn bind_sampler(
         &mut self,

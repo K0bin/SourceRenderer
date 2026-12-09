@@ -437,7 +437,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         texture: &VkTextureView,
-        general_layout: bool,
+        texture_layout: TextureLayout,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         self.descriptor_manager.bind(
@@ -445,7 +445,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
             binding,
             VkBoundResourceRef::SampledTexture(VkTextureBindingInfo {
                 view: texture.view_handle(),
-                layout: if general_layout { vk::ImageLayout::GENERAL } else { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL },
+                layout: texture_layout_to_image_layout(texture_layout),
             }),
         );
     }
@@ -563,13 +563,13 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         texture: &VkTextureView,
-        _general_layout: bool,
+        texture_layout: TextureLayout,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         self.descriptor_manager.bind(
             frequency,
             binding,
-            VkBoundResourceRef::StorageTexture(VkTextureBindingInfo { view: texture.view_handle(), layout: vk::ImageLayout::GENERAL }),
+            VkBoundResourceRef::StorageTexture(VkTextureBindingInfo { view: texture.view_handle(), layout: texture_layout_to_image_layout(texture_layout) }),
         );
     }
 
@@ -960,11 +960,11 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         frequency: gpu::BindingFrequency,
         binding: u32,
         textures: &[&VkTextureView],
-        _general_layout: bool,
+        texture_layout: TextureLayout,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         let handles: SmallVec<[VkTextureBindingInfo; 8]> =
-            textures.iter().map(|tv| VkTextureBindingInfo { view: tv.view_handle(), layout: vk::ImageLayout::GENERAL }).collect();
+            textures.iter().map(|tv| VkTextureBindingInfo { view: tv.view_handle(), layout: texture_layout_to_image_layout(texture_layout) }).collect();
         self.descriptor_manager.bind(
             frequency,
             binding,
@@ -2020,6 +2020,7 @@ pub(crate) fn texture_layout_to_image_layout(layout: gpu::TextureLayout) -> vk::
         gpu::TextureLayout::ResolveDst => vk::ImageLayout::TRANSFER_DST_OPTIMAL,
         gpu::TextureLayout::Undefined => vk::ImageLayout::UNDEFINED,
         gpu::TextureLayout::Present => vk::ImageLayout::PRESENT_SRC_KHR,
+        gpu::TextureLayout::GeneralReadOnly => vk::ImageLayout::READ_ONLY_OPTIMAL,
     }
 }
 

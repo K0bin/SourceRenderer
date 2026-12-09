@@ -210,9 +210,9 @@ impl ShadingPass {
             .get_compute_pipeline(self.pipeline)
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, ids.view(), false);
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 2, barycentrics.view(), false);
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 3, output.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, ids.view(), TextureLayout::Storage);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 2, barycentrics.view(), TextureLayout::Storage);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 3, output.view(), TextureLayout::Storage);
         cmd_buffer.bind_sampler(BindingFrequency::VeryFrequent, 4, &self.sampler);
         cmd_buffer.bind_storage_buffer(
             BindingFrequency::VeryFrequent,
@@ -225,28 +225,28 @@ impl ShadingPass {
             BindingFrequency::VeryFrequent,
             6,
             &pass_params.scene.lightmap.unwrap().view,
-            false,
+            TextureLayout::Sampled,
         );
         if let Some(shadows) = shadows {
             cmd_buffer.bind_sampling_view(
                 BindingFrequency::VeryFrequent,
                 7,
                 shadows.view(),
-                false,
+                TextureLayout::Sampled,
             );
         }
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             8,
             ssao.view(),
-            false,
+            TextureLayout::Sampled,
         );
 
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             9,
             shadow_map.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.bind_sampler(
             BindingFrequency::VeryFrequent,

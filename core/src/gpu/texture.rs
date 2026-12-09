@@ -33,6 +33,7 @@ impl TextureUsage {
 pub enum TextureLayout {
     Undefined,
     General,
+    GeneralReadOnly,
     Sampled,
     Present,
     RenderTarget,
@@ -53,29 +54,38 @@ impl Default for TextureLayout {
 
 impl TextureLayout {
     pub fn applies_to_sync_stages(self, sync_stage: BarrierSync) -> bool {
-        match self {
-            TextureLayout::CopyDst | TextureLayout::CopySrc => {
-                sync_stage.contains(BarrierSync::COPY)
-            }
-            TextureLayout::Undefined => true,
-            TextureLayout::General => true,
-            TextureLayout::Sampled | TextureLayout::Storage => sync_stage.contains(
-                BarrierSync::TASK_SHADER
-                    | BarrierSync::MESH_SHADER
-                    | BarrierSync::COMPUTE_SHADER
-                    | BarrierSync::RAY_TRACING_SHADER
-                    | BarrierSync::VERTEX_SHADER
-                    | BarrierSync::FRAGMENT_SHADER,
-            ),
-            TextureLayout::Present => false,
-            TextureLayout::RenderTarget => sync_stage.contains(BarrierSync::RENDER_TARGET),
-            TextureLayout::DepthStencilRead | TextureLayout::DepthStencilReadWrite => {
-                sync_stage.contains(BarrierSync::LATE_DEPTH | BarrierSync::EARLY_DEPTH)
-            }
-            TextureLayout::ResolveSrc | TextureLayout::ResolveDst => {
-                sync_stage.contains(BarrierSync::RESOLVE)
-            }
-        }
+        let all_texture_stages =
+            BarrierSync::TASK_SHADER
+                | BarrierSync::MESH_SHADER
+                | BarrierSync::COMPUTE_SHADER
+                | BarrierSync::RAY_TRACING_SHADER
+                | BarrierSync::VERTEX_SHADER
+                | BarrierSync::FRAGMENT_SHADER
+                | BarrierSync::COPY
+                | BarrierSync::RESOLVE
+                | BarrierSync::BLIT
+                | BarrierSync::CLEAR
+                | BarrierSync::EARLY_DEPTH
+                | BarrierSync::LATE_DEPTH
+                | BarrierSync::RENDER_TARGET;
+
+        let stages =  match self {
+            TextureLayout::CopyDst | TextureLayout::CopySrc => BarrierSync::COPY,
+            TextureLayout::Undefined => all_texture_stages,
+            TextureLayout::General => all_texture_stages,
+            TextureLayout::GeneralReadOnly => all_texture_stages,
+            TextureLayout::Sampled | TextureLayout::Storage => BarrierSync::TASK_SHADER
+                | BarrierSync::MESH_SHADER
+                | BarrierSync::COMPUTE_SHADER
+                | BarrierSync::RAY_TRACING_SHADER
+                | BarrierSync::VERTEX_SHADER
+                | BarrierSync::FRAGMENT_SHADER,
+            TextureLayout::Present => BarrierSync::empty(), // Presenting is synchronized through a semaphore
+            TextureLayout::RenderTarget => BarrierSync::RENDER_TARGET,
+            TextureLayout::DepthStencilRead | TextureLayout::DepthStencilReadWrite => BarrierSync::LATE_DEPTH | BarrierSync::EARLY_DEPTH,
+            TextureLayout::ResolveSrc | TextureLayout::ResolveDst => BarrierSync::RESOLVE,
+        };
+        sync_stage.contains(stages)
     }
 
     pub fn merge_layouts(old_layout: TextureLayout, new_layout: TextureLayout) -> TextureLayout {

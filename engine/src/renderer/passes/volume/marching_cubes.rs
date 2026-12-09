@@ -1248,18 +1248,18 @@ impl MarchingCubesPass {
 
         command_buffer.bind_storage_buffer_array(BindingFrequency::Frequent, 3, &entries);
 
-        command_buffer.bind_sampling_view(BindingFrequency::Frequent, 0, &volume_texture.view, false);
+        command_buffer.bind_sampling_view(BindingFrequency::Frequent, 0, &volume_texture.view, TextureLayout::Sampled);
         command_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             1,
             &volume_texture_min.view,
-            false,
+            TextureLayout::Sampled,
         );
         command_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             2,
             &volume_texture_max.view,
-            false,
+            TextureLayout::Sampled,
         );
 
         command_buffer.bind_storage_buffer_array(
@@ -1318,7 +1318,7 @@ impl MarchingCubesPass {
         let volume_texture_max = pass_params
             .assets
             .get_texture(batch.drawables.first().unwrap().volume_texture_max);
-        command_buffer.bind_sampling_view(BindingFrequency::Frequent, 2, &volume_texture.view, false);
+        command_buffer.bind_sampling_view(BindingFrequency::Frequent, 2, &volume_texture.view, TextureLayout::Sampled);
         let mut lod_extent = Vec3UI::new(512, 512, 512);
         let texture_view = &volume_texture.view;
         if let Some(texture) = texture_view.texture().as_ref() {
@@ -1409,13 +1409,13 @@ impl MarchingCubesPass {
             BindingFrequency::Frequent,
             8,
             &volume_texture_min.view,
-            false,
+            TextureLayout::Sampled,
         );
         command_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             9,
             &volume_texture_max.view,
-            false,
+            TextureLayout::Sampled,
         );
 
         let thresholds_buffer = command_buffer

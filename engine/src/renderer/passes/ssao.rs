@@ -241,15 +241,15 @@ impl SsaoPass {
             BindingFrequency::VeryFrequent,
             1,
             &self.noise_texture_view,
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             2,
             depth_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 3, ssao_uav.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 3, ssao_uav.view(), TextureLayout::Storage);
         cmd_buffer.bind_sampler(
             BindingFrequency::VeryFrequent,
             4,
@@ -259,7 +259,7 @@ impl SsaoPass {
             BindingFrequency::VeryFrequent,
             5,
             view_space_normals_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.finish_binding();
         let ssao_info = ssao_uav.texture().info();

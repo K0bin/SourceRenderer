@@ -238,20 +238,20 @@ impl SSSPass {
             BindingFrequency::VeryFrequent,
             0,
             color_view.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             4,
             sss_intensity_view.view(),
-            false,
+            TextureLayout::Sampled,
         );
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, sss_temp_uav.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, sss_temp_uav.view(), TextureLayout::Storage);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             2,
             depth_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
         cmd_buffer.bind_uniform_buffer(
             BindingFrequency::VeryFrequent,
@@ -312,9 +312,9 @@ impl SSSPass {
             BindingFrequency::VeryFrequent,
             0,
             sss_temp_srv.view(),
-            false,
+            TextureLayout::Sampled,
         );
-        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, sss_uav.view(), false);
+        cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, sss_uav.view(), TextureLayout::Storage);
         cmd_buffer.finish_binding();
         let sss_info = sss_uav.texture().info();
 
