@@ -34,27 +34,6 @@ layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1, rgba16f) uniform coheren
 } irradianceSH;*/
 layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 2) uniform sampler samplerRepeat;
 
-// Calculate normalized sampling direction vector based on current fragment coordinates (gl_GlobalInvocationID.xyz).
-// This is essentially "inverse-sampling": we reconstruct what the sampling vector would be if we wanted it to "hit"
-// this particular fragment in a cubemap.
-// See: OpenGL core profile specs, section 8.13.
-vec3 getSamplingVector(uvec2 texCoord, uint slice, uint texFaceLength)
-{
-    vec2 st = (texCoord + vec2(0.5)) / vec2(texFaceLength);
-    vec2 uv = 2.0 * vec2(st.x, 1.0 - st.y) - vec2(1.0);
-
-    vec3 ret;
-    switch (slice) {
-        case 0: ret = vec3(1.0,  uv.y, -uv.x); break;
-        case 1: ret = vec3(-1.0, uv.y,  uv.x); break;
-        case 2: ret = vec3(uv.x, 1.0, -uv.y); break;
-        case 3: ret = vec3(uv.x, -1.0, uv.y); break;
-        case 4: ret = vec3(uv.x, uv.y, 1.0); break;
-        case 5: ret = vec3(-uv.x, uv.y, -1.0); break;
-    }
-    return normalize(ret);
-}
-
 vec2 directionToSphericalEnvmap(vec3 dir) {
     // Convert Cartesian direction vector to spherical coordinates.
     float phi   = atan(dir.z, dir.x);
@@ -63,7 +42,8 @@ vec2 directionToSphericalEnvmap(vec3 dir) {
 }
 
 vec4 sampleSphericalEnvmap(uvec2 xy, uint slice, uint texFaceLength) {
-    vec3 v = getSamplingVector(xy, slice, texFaceLength);
+    vec2 uv = (vec2(xy) + vec2(0.5)) / vec2(texFaceLength);
+    vec3 v = cubemapSamplingVector(uv, slice);
     vec2 sphericalUV = directionToSphericalEnvmap(v);
     return textureLod(sampler2D(envMap, samplerRepeat), sphericalUV, 0.0);
 }
@@ -170,7 +150,8 @@ float sinc(float x) {
 }
 
 void updateIrradianceSH(vec3 radianceValue, uvec2 texPos, uint slice, uint texFaceLength) {
-    vec3 normal = getSamplingVector(texPos, slice, texFaceLength);
+    vec2 uv = (vec2(texPos) + vec2(0.5)) / vec2(texFaceLength);
+    vec3 normal = cubemapSamplingVector(uv, slice);
 
     // One component is always -1.0 or 1.0 (see the switch in getSamplingVector)
     // After normalization it's 1.0 / length
@@ -216,7 +197,7 @@ bool SpdExitWorkgroup(uint numWorkGroups, uint localInvocationIndex, uint slice)
         spdCounter = atomicAdd(spdGlobalAtomic.counter[slice], 1u);
     }
     barrier();
-    return (atomicAdd(spdGlobalAtomic.counter[slice], 0u) != (numWorkGroups - 1));
+    return (spdCounter != (numWorkGroups - 1));
 }
 
 vec4 SpdReduceQuad(vec4 v)

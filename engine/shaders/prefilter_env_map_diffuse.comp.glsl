@@ -29,8 +29,11 @@ const uint NumSamples = 8u * 1024u;
 const float InvNumSamples = 1.0 / float(NumSamples);
 
 void main(void) {
-    vec2 uv = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imageSize(outputTexture));
-    vec3 normal = getSamplingVector(uv, gl_GlobalInvocationID.z);
+    uvec2 imgSize = imageSize(outputTexture);
+    vec2 uv = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imgSize);
+    vec3 normal = cubemapSamplingVector(uv, gl_GlobalInvocationID.z);
+
+    uvec2 srcTexSize = textureSize(samplerCube(envMap, samplerLinear), 0);
 
 	mat3 normalMat = getNormalMat(normal);
 
@@ -41,8 +44,12 @@ void main(void) {
 		vec3 hemisphereDir = sampleDirCosine(samplePos);
 		vec3 worldSpaceDir = normalMat * hemisphereDir;
 
-		irradiance += textureLod(samplerCube(envMap, samplerLinear), worldSpaceDir, 0).rgb / NumSamples;
+        float lod = computeEnvMapLod(sqrt(1.0 - samplePos.y) / PI, srcTexSize.x, NumSamples);
+		irradiance += textureLod(samplerCube(envMap, samplerLinear), worldSpaceDir, lod).rgb;
 	}
+    irradiance /= NumSamples;
 
-	imageStore(outputTexture, ivec3(gl_GlobalInvocationID), vec4(irradiance, 1.0));
+    if (gl_GlobalInvocationID.x < imgSize.x && gl_GlobalInvocationID.y < imgSize.y) {
+        imageStore(outputTexture, ivec3(gl_GlobalInvocationID), vec4(irradiance, 1.0));
+    }
 }

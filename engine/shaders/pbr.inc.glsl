@@ -4,15 +4,12 @@
 #include "consts.inc.glsl"
 
 // References:
-// https://github.com/KhronosGroup/GLTF-Sample-Viewer
+// https://github.com/KhronosGroup/glTF-Sample-Renderer
 // https://learnopengl.com/PBR/IBL/Diffuse-irradiance
 // https://github.com/google/filament
 // https://github.com/SaschaWillems/vulkan
 // https://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_notes_v2.pdf
-//
-// Physically Based Rendering
-// Copyright (c) 2017-2018 Michał Siejak
-// MIT Licensed
+// https://github.com/Nadrin/PBR>
 
 vec3 pbr(vec3 lightDir, vec3 viewDir, vec3 normal, vec3 f0, vec3 albedo, vec3 radiance, float roughness, float metalness, bool direct);
 float distributionGGX(vec3 normal, vec3 halfway, float roughness);
@@ -146,6 +143,33 @@ vec3 sampleDirGGX(vec2 uniformPoint, float roughness) {
     float a = roughness * roughness;
     float theta = acos(sqrt((1.0 - u) / (1.0 + (a * a - 1.0) * u)));
     return vec3(cos(phi) * sin(theta), sin(theta) * sin(phi), cos(theta));
+}
+
+
+// Mipmap Filtered Samples (GPU Gems 3, 20.4)
+// https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-20-gpu-based-importance-sampling
+// https://cgg.mff.cuni.cz/~jaroslav/papers/2007-sketch-fis/Final_sap_0073.pdf
+float computeEnvMapLod(float pdf, uint texLength, uint samples)
+{
+    // // Solid angle of current sample -- bigger for less likely samples
+    // float omegaS = 1.0 / (float(u_sampleCount) * pdf);
+    // // Solid angle of texel
+    // // note: the factor of 4.0 * MATH_PI
+    // float omegaP = 4.0 * MATH_PI / (6.0 * float(u_width) * float(u_width));
+    // // Mip level is determined by the ratio of our sample's solid angle to a texel's solid angle
+    // // note that 0.5 * log2 is equivalent to log4
+    // float lod = 0.5 * log2(omegaS / omegaP);
+
+    // babylon introduces a factor of K (=4) to the solid angle ratio
+    // this helps to avoid undersampling the environment map
+    // this does not appear in the original formulation by Jaroslav Krivanek and Mark Colbert
+    // log4(4) == 1
+    // lod += 1.0;
+
+    // We achieved good results by using the original formulation from Krivanek & Colbert adapted to cubemaps
+
+    // https://cgg.mff.cuni.cz/~jaroslav/papers/2007-sketch-fis/Final_sap_0073.pdf
+    return 0.5 * log2(6.0 * float(texLength) * float(texLength) / (float(samples) * pdf));
 }
 
 #endif

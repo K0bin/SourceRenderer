@@ -32,8 +32,11 @@ const uint NumSamples = 128;
 const float InvNumSamples = 1.0 / float(NumSamples);
 
 void main(void) {
-    vec2 uv = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imageSize(outputTexture));
-    vec3 normal = getSamplingVector(uv, gl_GlobalInvocationID.z);
+    uvec2 imgSize = imageSize(outputTexture);
+    vec2 uv = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5)) / vec2(imgSize);
+    vec3 normal = cubemapSamplingVector(uv, gl_GlobalInvocationID.z);
+
+    uvec2 srcTexSize = textureSize(samplerCube(envMap, samplerLinear), 0);
 
     vec3 view = normal; // approximation for precomputing
     // Real Shading in Unreal Engine 4 (2013 Siggraph Epic Games)
@@ -49,14 +52,14 @@ void main(void) {
 		vec3 halfway = normalMat * halfwayLocal;
 		vec3 lightDir = 2.0 * dot(view, halfway) * halfway - view;
         float normalDotLight = clamp(dot(normal, lightDir), 0.0, 1.0);
+        float lod = computeEnvMapLod(distributionGGX(normal, halfway, roughness), srcTexSize.x, NumSamples);
         if (normalDotLight > 0.0) {
-            radiance += normalDotLight * textureLod(samplerCube(envMap, samplerLinear), lightDir, 0).rgb;
+            radiance += normalDotLight * textureLod(samplerCube(envMap, samplerLinear), lightDir, lod).rgb;
 		    totalWeight += normalDotLight;
         }
 	}
     radiance /= totalWeight;
 
-    ivec2 imgSize = imageSize(outputTexture);
     if (gl_GlobalInvocationID.x < imgSize.x && gl_GlobalInvocationID.y < imgSize.y) {
 	    imageStore(outputTexture, ivec3(gl_GlobalInvocationID), vec4(radiance, 1.0));
 	}

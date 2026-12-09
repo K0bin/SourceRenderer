@@ -32,7 +32,8 @@
 vec3 approximateSpecularIBL(vec3 specularColor, float roughness, vec3 normal, vec3 viewDir) {
     float normalDotViewDir = clamp(dot(normal, viewDir), 0.0, 1.0);
     vec3 reflectionDir = 2.0 * dot(viewDir, normal) * normal - viewDir;
-    vec3 prefilteredSpecular = textureLod(samplerCube(ENV_MAP_SPECULAR_IMG_NAME, LINEAR_SAMPLER_NAME), reflectionDir, float(textureQueryLevels(samplerCube(ENV_MAP_SPECULAR_IMG_NAME, LINEAR_SAMPLER_NAME))) * roughness).xyz;
+    uint mipLevels = textureQueryLevels(samplerCube(ENV_MAP_SPECULAR_IMG_NAME, LINEAR_SAMPLER_NAME));
+    vec3 prefilteredSpecular = textureLod(samplerCube(ENV_MAP_SPECULAR_IMG_NAME, LINEAR_SAMPLER_NAME), reflectionDir, float(mipLevels - 1u) * roughness).xyz;
     vec2 preintegrated = textureLod(sampler2D(INTEGRATION_LUT_IMG_NAME, LINEAR_SAMPLER_NAME), vec2(normalDotViewDir, roughness), 0).xy;
     return prefilteredSpecular * (specularColor * preintegrated.x + preintegrated.y);
 }

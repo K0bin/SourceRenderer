@@ -1,14 +1,15 @@
 use std::cell::Ref;
 use crate::asset::{AssetLoadPriority, AssetType, TextureHandle};
-use crate::graphics::{BufferRef, CommandBuffer, MemoryUsage, PipelineBinding, Sampler, TextureView};
+use crate::graphics::{BufferRef, CommandBuffer, PipelineBinding, Sampler, TextureView};
 use crate::renderer::asset::{
     ComputePipelineHandle, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly,
 };
 use crate::renderer::render_path::RenderPassParameters;
 use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResources};
-use sourcerenderer_core::gpu::{AddressMode, BarrierAccess, BarrierSync, BarrierTextureRange, BindingFrequency, BufferInfo, BufferUsage, Filter, Format, QueueSharingMode, SampleCount, SamplerInfo, TextureDimension, TextureInfo, TextureLayout, TexturePlane, TextureSwizzle, TextureUsage, TextureViewInfo, WHOLE_BUFFER};
+use sourcerenderer_core::gpu::{AddressMode, BarrierAccess, BarrierSync, BarrierTextureRange, BindingFrequency, BufferUsage, Filter, Format, SampleCount, SamplerInfo, TextureDimension, TextureInfo, TextureLayout, TexturePlane, TextureSubresource, TextureSwizzle, TextureUsage, TextureViewInfo, WHOLE_BUFFER};
 use std::sync::Arc;
 use smallvec::SmallVec;
+use sourcerenderer_core::Vec3UI;
 
 pub struct ImageBasedLightingTextures {
     pub filtered_diffuse_environment_map_texture_name: &'static str,
@@ -208,7 +209,7 @@ impl ImageBasedLightingPreparation {
                 mip_levels: mips,
                 array_length: 1u32,
                 samples: SampleCount::Samples1,
-                usage: TextureUsage::SAMPLED | TextureUsage::STORAGE,
+                usage: TextureUsage::SAMPLED | TextureUsage::STORAGE | TextureUsage::COPY_SRC,
                 supports_srgb: false,
             },
             false,
@@ -227,7 +228,7 @@ impl ImageBasedLightingPreparation {
                 base_array_layer: 0,
                 base_mip_level: 0,
                 mip_level_length: mips,
-                array_layer_length: 1
+                array_layer_length: 6
             },
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE | BarrierAccess::STORAGE_READ,
@@ -278,6 +279,7 @@ impl ImageBasedLightingPreparation {
             BindingFrequency::VeryFrequent,
             0u32,
             &texture.view,
+            false,
         );
         cmd_buffer.bind_storage_view_array(BindingFrequency::VeryFrequent, 1u32, &mip_view_refs);
         cmd_buffer.bind_sampler(BindingFrequency::VeryFrequent, 2u32, &self.repeat_sampler);
@@ -293,25 +295,29 @@ impl ImageBasedLightingPreparation {
         pass_params: &mut RenderPassParameters<'_>,
     ) {
         cmd_buffer.begin_label("Environment Map prefiltering");
-        let info = pass_params
+        let mut info_specular = pass_params
             .resources
             .texture_info(Self::ENVIRONMENT_MAP_TEXTURE_NAME)
             .clone();
 
+        let info_diffuse = TextureInfo {
+            width: 32,
+            height: 32,
+            mip_levels: 1,
+            usage: TextureUsage::STORAGE | TextureUsage::SAMPLED,
+            ..info_specular.clone()
+        };
+
+        info_specular.usage = TextureUsage::STORAGE | TextureUsage::COPY_DST | TextureUsage::SAMPLED;
         pass_params.resources.create_texture(
             Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
-            &info,
+            &info_specular,
             false,
         );
 
         pass_params.resources.create_texture(
             Self::FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
-            &TextureInfo {
-                mip_levels: 1,
-                width: 32,
-                height: 32,
-                ..info
-            },
+            &info_diffuse,
             false,
         );
 
@@ -324,17 +330,18 @@ impl ImageBasedLightingPreparation {
         let cube = pass_params.resources.access_view(
             cmd_buffer,
             Self::ENVIRONMENT_MAP_TEXTURE_NAME,
-            BarrierSync::COMPUTE_SHADER,
-            BarrierAccess::SAMPLING_READ,
-            TextureLayout::Sampled,
+            BarrierSync::COMPUTE_SHADER | BarrierSync::COPY,
+            BarrierAccess::SAMPLING_READ | BarrierAccess::COPY_READ,
+            TextureLayout::General,
             false,
             &TextureViewInfo {
                 array_layer_length: 6,
+                mip_level_length: info_specular.mip_levels, // same number of mips as the original env cubemap
                 ..Default::default()
             },
             HistoryResourceEntry::Current,
         );
-        let filtered_cube = pass_params.resources.access_view(
+        let filtered_cube_diffuse = pass_params.resources.access_view(
             cmd_buffer,
             Self::FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
@@ -347,14 +354,55 @@ impl ImageBasedLightingPreparation {
             },
             HistoryResourceEntry::Current,
         );
+
+        let filtered_cube_specular = pass_params.resources.access_texture(
+            cmd_buffer,
+            Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
+            &BarrierTextureRange {
+                base_mip_level: 0u32,
+                mip_level_length: info_specular.mip_levels,
+                base_array_layer: 0u32,
+                array_layer_length: 6u32,
+            },
+            BarrierSync::COMPUTE_SHADER | BarrierSync::COPY,
+            BarrierAccess::STORAGE_WRITE | BarrierAccess::COPY_WRITE,
+            TextureLayout::General,
+            true,
+            HistoryResourceEntry::Current,
+        );
+
+        cmd_buffer.flush_barriers();
+
+        for face in 0..6 {
+            cmd_buffer.copy_texture(
+                cube.texture(),
+                filtered_cube_specular.texture(),
+                TextureLayout::General,
+                TextureLayout::General,
+                TextureSubresource {
+                    array_layer: face,
+                    mip_level: 0,
+                },
+                TextureSubresource {
+                    array_layer: face,
+                    mip_level: 0,
+                },
+                Vec3UI::new(0, 0, 0),
+                Vec3UI::new(0, 0, 0),
+                Vec3UI::new(info_specular.width, info_specular.height, 1),
+            );
+        }
+        std::mem::drop(filtered_cube_specular);
+
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             0u32,
             cube.view(),
+            true,
         );
-        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1u32, filtered_cube.view());
+        cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1u32, filtered_cube_diffuse.view());
         cmd_buffer.finish_binding();
-        cmd_buffer.dispatch((info.width + 7) / 8, (info.height + 7) / 8, 6);
+        cmd_buffer.dispatch((info_diffuse.width + 7) / 8, (info_diffuse.height + 7) / 8, 6);
 
         let pipeline = pass_params
             .assets
@@ -362,34 +410,16 @@ impl ImageBasedLightingPreparation {
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(pipeline));
 
-        let texture_temp = pass_params.resources.access_texture(
-            cmd_buffer,
-            Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
-            &BarrierTextureRange {
-                base_mip_level: 0u32,
-                mip_level_length: info.mip_levels,
-                base_array_layer: 0u32,
-                array_layer_length: 6u32,
-            },
-            BarrierSync::COMPUTE_SHADER,
-            BarrierAccess::STORAGE_WRITE,
-            TextureLayout::Storage,
-            true,
-            HistoryResourceEntry::Current,
-        );
-
-        cmd_buffer.flush_barriers();
-        std::mem::drop(texture_temp);
-
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             0u32,
             cube.view(),
+            true,
         );
 
-        for i in 0..info.mip_levels {
+        for i in 1..info_specular.mip_levels {
             cmd_buffer.set_push_constant_data(
-                &[(1.0f32 / ((info.mip_levels - 1u32) as f32)) * (i as f32)],
+                &[(1.0f32 / ((info_specular.mip_levels - 1u32) as f32)) * (i as f32)],
             );
             let output_view = pass_params.resources.get_view(
                 Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
@@ -406,7 +436,7 @@ impl ImageBasedLightingPreparation {
             );
             cmd_buffer.bind_storage_texture(BindingFrequency::VeryFrequent, 1u32, &output_view);
             cmd_buffer.finish_binding();
-            cmd_buffer.dispatch(((info.width >> i) + 7) / 8, ((info.height >> i) + 7) / 8, 6);
+            cmd_buffer.dispatch(((info_specular.width >> i).max(1) + 7) / 8, ((info_specular.height >> i) + 7).max(1) / 8, 6);
         }
 
         cmd_buffer.end_label();

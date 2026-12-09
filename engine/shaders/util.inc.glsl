@@ -66,17 +66,17 @@ vec2 sampleHammersley(uint i, float invSamples) {
 // See: OpenGL core profile specs, section 8.13.
 //
 // UV needs to be in the range 0-1
-vec3 getSamplingVector(vec2 uv, uint slice) {
-    vec2 uv2 = 2.0 * vec2(uv.x, 1.0 - uv.y) - vec2(1.0);
+vec3 cubemapSamplingVector(vec2 uv, uint slice) {
+    vec2 uv2 = 2.0 * vec2(uv.x, uv.y) - vec2(1.0);
 
     vec3 ret;
     switch (slice) {
-        case 0u: ret = vec3( 1.0, uv2.y, -uv2.x); break;
-        case 1u: ret = vec3(-1.0, uv2.y, uv2.x); break;
-        case 2u: ret = vec3(uv2.x,  1.0, uv2.y); break;
+        case 0u: ret = vec3( 1.0, -uv2.y, -uv2.x); break;
+        case 1u: ret = vec3(-1.0, -uv2.y, uv2.x); break;
+        case 2u: ret = vec3(uv2.x,  1.0, -uv2.y); break;
         case 3u: ret = vec3(uv2.x, -1.0, uv2.y); break;
-        case 4u: ret = vec3(uv2.x, uv2.y,  1.0); break;
-        case 5u: ret = vec3(uv2.x, uv2.y, -1.0); break;
+        case 4u: ret = vec3(uv2.x, -uv2.y,  1.0); break;
+        case 5u: ret = vec3(-uv2.x, -uv2.y, -1.0); break;
     }
     return normalize(ret);
 }

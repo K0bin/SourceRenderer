@@ -141,7 +141,8 @@ vec4 rayMarchPositionInMip(vec3 startPosNormalized, uint targetLod) {
 vec3 approximateSpecularIBL(vec3 specularColor, float roughness, vec3 normal, vec3 viewDir) {
     float normalDotViewDir = clamp(dot(normal, viewDir), 0.0, 1.0);
     vec3 reflectionDir = 2.0 * dot(viewDir, normal) * normal - viewDir;
-    vec3 prefilteredSpecular = textureLod(samplerCube(envMapSpecular, samplerLinear), reflectionDir, float(textureQueryLevels(samplerCube(envMapSpecular, samplerLinear))) * roughness).xyz;
+    uint mipLevels = textureQueryLevels(samplerCube(envMapSpecular, samplerLinear));
+    vec3 prefilteredSpecular = textureLod(samplerCube(envMapSpecular, samplerLinear), reflectionDir, float(mipLevels - 1u) * roughness).xyz;
     vec2 preintegrated = textureLod(sampler2D(integrationLUT, samplerLinear), vec2(normalDotViewDir, roughness), 0).xy;
     return prefilteredSpecular * (specularColor * preintegrated.x + preintegrated.y);
 }
