@@ -337,15 +337,24 @@ impl Device {
     pub fn insert_texture_into_bindless_heap(
         &self,
         texture: &Arc<super::TextureView>,
+        mut texture_layout: TextureLayout,
     ) -> Option<BindlessSlot> {
         if !self.supports_bindless() {
             return None;
         }
+        debug_assert!(texture_layout == TextureLayout::General
+            || texture_layout == TextureLayout::GeneralReadOnly
+            || texture_layout == TextureLayout::Sampled);
+
+        if !self.device.cares_about_texture_layout() {
+            texture_layout = TextureLayout::General;
+        }
+
         let slot = self.bindless_slot_allocator.get_slot(texture);
         if let Some(slot) = slot.as_ref() {
             unsafe {
                 self.device
-                    .insert_texture_into_bindless_heap(slot.slot(), slot.texture_view().handle());
+                    .insert_texture_into_bindless_heap(slot.slot(), slot.texture_view().handle(), texture_layout);
             }
         }
 
@@ -657,6 +666,10 @@ impl Device {
             QueueType::Compute => self.device.compute_queue().is_some(),
             QueueType::Transfer => self.device.transfer_queue().is_some(),
         }
+    }
+
+    pub fn cares_about_texture_layout(&self) -> bool {
+        self.device.cares_about_texture_layout()
     }
 }
 

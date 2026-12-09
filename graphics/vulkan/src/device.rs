@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use ash::vk;
 use smallvec::SmallVec;
-use sourcerenderer_core::gpu::{self, Buffer as _, Device as _, PipelineShaderStage};
+use sourcerenderer_core::gpu::{self, Buffer as _, Device as _, PipelineShaderStage, TextureLayout};
 
 use super::*;
 
@@ -488,9 +488,9 @@ impl gpu::Device<VkBackend> for VkDevice {
         Ok(result)
     }
 
-    unsafe fn insert_texture_into_bindless_heap(&self, slot: u32, texture: &VkTextureView) {
+    unsafe fn insert_texture_into_bindless_heap(&self, slot: u32, texture: &VkTextureView, layout: TextureLayout) {
         if let Some(bindless_set) = self.shared.bindless_texture_descriptor_set() {
-            bindless_set.write_texture_descriptor(slot, texture);
+            bindless_set.write_texture_descriptor(slot, texture, layout);
         }
     }
 

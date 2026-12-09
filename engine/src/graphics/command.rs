@@ -87,6 +87,7 @@ pub struct CommandBuffer<'a> {
     queue_type: QueueType,
     finished: bool,
     no_send_sync: PhantomData<*mut u8>,
+    cares_about_texture_layout: bool,
 }
 
 pub enum BufferRef<'a> {
@@ -141,6 +142,7 @@ impl<'a> CommandBuffer<'a> {
         destroyer: &Arc<DeferredDestroyer>,
         queue_type: QueueType,
         name: Option<&str>,
+        cares_about_texture_layout: bool,
     ) -> Self {
         let handle = unsafe { command_pool.command_pool().create_command_buffer(name) };
         Self {
@@ -151,6 +153,7 @@ impl<'a> CommandBuffer<'a> {
             queue_type,
             finished: false,
             no_send_sync: PhantomData,
+            cares_about_texture_layout,
         }
     }
 
@@ -415,11 +418,16 @@ impl<'a> CommandBuffer<'a> {
         frequency: BindingFrequency,
         binding: u32,
         texture: &super::TextureView,
-        texture_layout: TextureLayout,
+        mut texture_layout: TextureLayout,
     ) {
         debug_assert!(texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::Sampled);
+
+        if !self.cares_about_texture_layout {
+            texture_layout = TextureLayout::General;
+        }
+
         unsafe {
             self.cmd_buffer_handle
                 .bind_sampling_view(frequency, binding, texture.handle(), texture_layout);
@@ -431,7 +439,7 @@ impl<'a> CommandBuffer<'a> {
         frequency: BindingFrequency,
         binding: u32,
         textures: &[&super::TextureView],
-        texture_layout: TextureLayout,
+        mut texture_layout: TextureLayout,
     ) {
         debug_assert!(texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::GeneralReadOnly
@@ -439,6 +447,10 @@ impl<'a> CommandBuffer<'a> {
 
         let handles: SmallVec<[&active_gpu_backend::TextureView; 4]> =
             textures.iter().map(|texture| texture.handle()).collect();
+
+        if !self.cares_about_texture_layout {
+            texture_layout = TextureLayout::General;
+        }
 
         unsafe {
             self.cmd_buffer_handle
@@ -557,11 +569,15 @@ impl<'a> CommandBuffer<'a> {
         frequency: BindingFrequency,
         binding: u32,
         texture: &super::TextureView,
-        texture_layout: TextureLayout
+        mut texture_layout: TextureLayout
     ) {
         debug_assert!(texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::Storage);
+
+        if !self.cares_about_texture_layout {
+            texture_layout = TextureLayout::General;
+        }
 
         unsafe {
             self.cmd_buffer_handle
@@ -671,11 +687,11 @@ impl<'a> CommandBuffer<'a> {
     pub fn blit(
         &mut self,
         src_texture: &super::Texture,
-        src_array_layer: u32,
-        src_mip_level: u32,
+        src_subresource: TextureSubresource,
+        src_layout: TextureLayout,
         dst_texture: &super::Texture,
-        dst_array_layer: u32,
-        dst_mip_level: u32,
+        dst_subresource: TextureSubresource,
+        dst_layout: TextureLayout,
     ) {
         if DEBUG_FORCE_FAT_BARRIER {
             self.fat_barrier();
@@ -683,11 +699,11 @@ impl<'a> CommandBuffer<'a> {
         unsafe {
             self.cmd_buffer_handle.blit(
                 src_texture.handle(),
-                src_array_layer,
-                src_mip_level,
+                src_subresource,
+                src_layout,
                 dst_texture.handle(),
-                dst_array_layer,
-                dst_mip_level,
+                dst_subresource,
+                dst_layout,
             );
         }
         if DEBUG_FORCE_FAT_BARRIER {
@@ -698,11 +714,11 @@ impl<'a> CommandBuffer<'a> {
     pub fn blit_to_handle(
         &mut self,
         src_texture: &super::Texture,
-        src_array_layer: u32,
-        src_mip_level: u32,
+        src_subresource: TextureSubresource,
+        src_layout: TextureLayout,
         dst_texture_handle: &active_gpu_backend::Texture,
-        dst_array_layer: u32,
-        dst_mip_level: u32,
+        dst_subresource: TextureSubresource,
+        dst_layout: TextureLayout,
     ) {
         if DEBUG_FORCE_FAT_BARRIER {
             self.fat_barrier();
@@ -710,11 +726,11 @@ impl<'a> CommandBuffer<'a> {
         unsafe {
             self.cmd_buffer_handle.blit(
                 src_texture.handle(),
-                src_array_layer,
-                src_mip_level,
+                src_subresource,
+                src_layout,
                 dst_texture_handle,
-                dst_array_layer,
-                dst_mip_level,
+                dst_subresource,
+                dst_layout,
             );
         }
         if DEBUG_FORCE_FAT_BARRIER {
@@ -726,7 +742,7 @@ impl<'a> CommandBuffer<'a> {
         &mut self,
         src_buffer: BufferRef,
         texture: &Texture,
-        dst_layout: TextureLayout,
+        mut dst_layout: TextureLayout,
         region: &BufferTextureCopyRegion,
     ) {
         if DEBUG_FORCE_FAT_BARRIER {
@@ -737,6 +753,11 @@ impl<'a> CommandBuffer<'a> {
             offset: buffer_offset,
             length: _,
         } = src_buffer.deconstruct(self.generation());
+
+        if !self.cares_about_texture_layout {
+            dst_layout = TextureLayout::General;
+        }
+
         unsafe {
             self.cmd_buffer_handle.copy_buffer_to_texture(
                 buffer_handle,
@@ -756,27 +777,33 @@ impl<'a> CommandBuffer<'a> {
     pub fn copy_texture(
         &mut self,
         src: &Texture,
-        dst: &Texture,
-        src_layout: TextureLayout,
-        dst_layout: TextureLayout,
         src_subresource: TextureSubresource,
-        dst_subresource: TextureSubresource,
+        mut src_layout: TextureLayout,
         src_offset: Vec3UI,
+        dst: &Texture,
+        dst_subresource: TextureSubresource,
+        mut dst_layout: TextureLayout,
         dst_offset: Vec3UI,
         extent: Vec3UI,
     ) {
         if DEBUG_FORCE_FAT_BARRIER {
             self.fat_barrier();
         }
+
+        if !self.cares_about_texture_layout {
+            src_layout = TextureLayout::General;
+            dst_layout = TextureLayout::General;
+        }
+
         unsafe {
             self.cmd_buffer_handle.copy_texture(
                 src.handle(),
-                dst.handle(),
-                src_layout,
-                dst_layout,
                 src_subresource,
-                dst_subresource,
+                src_layout,
                 src_offset,
+                dst.handle(),
+                dst_subresource,
+                dst_layout,
                 dst_offset,
                 extent,
             );
@@ -806,18 +833,21 @@ impl<'a> CommandBuffer<'a> {
     pub fn copy_clear_texture(
         &mut self,
         view: &super::Texture,
-        array_layer: u32,
-        mip_level: u32,
+        texture_subresource: TextureSubresource,
+        mut texture_layout: TextureLayout,
         values: [u32; 4],
     ) {
         if DEBUG_FORCE_FAT_BARRIER {
             self.fat_barrier();
         }
+        if !self.cares_about_texture_layout {
+            texture_layout = TextureLayout::General;
+        }
         unsafe {
             self.cmd_buffer_handle.copy_clear_texture(
                 view.handle(),
-                array_layer,
-                mip_level,
+                texture_subresource,
+                texture_layout,
                 values,
             );
         }
@@ -925,8 +955,8 @@ impl<'a> CommandBuffer<'a> {
                 } => gpu::Barrier::TextureBarrier {
                     old_sync: *old_sync & Queue::all_barrier_syncs(self.queue_type),
                     new_sync: *new_sync & Queue::all_barrier_syncs(self.queue_type),
-                    old_layout: *old_layout,
-                    new_layout: *new_layout,
+                    old_layout: if self.cares_about_texture_layout || *old_layout == TextureLayout::Undefined { *old_layout } else { TextureLayout::General },
+                    new_layout: if self.cares_about_texture_layout || *new_layout == TextureLayout::Present { *new_layout } else { TextureLayout::General },
                     old_access: *old_access,
                     new_access: *new_access,
                     texture: texture.handle(),
@@ -981,8 +1011,8 @@ impl<'a> CommandBuffer<'a> {
                 } => gpu::Barrier::TextureBarrier {
                     old_sync: *old_sync & Queue::all_barrier_syncs(self.queue_type),
                     new_sync: *new_sync & Queue::all_barrier_syncs(self.queue_type),
-                    old_layout: *old_layout,
-                    new_layout: *new_layout,
+                    old_layout: if self.cares_about_texture_layout || *old_layout == TextureLayout::Undefined { *old_layout } else { TextureLayout::General },
+                    new_layout: if self.cares_about_texture_layout || *new_layout == TextureLayout::Present { *new_layout } else { TextureLayout::General },
                     old_access: *old_access,
                     new_access: *new_access,
                     texture: *texture,
@@ -1009,19 +1039,30 @@ impl<'a> CommandBuffer<'a> {
         let attachments: SmallVec<[active_gpu_backend::RenderTarget; 5]> = renderpass_info
             .render_targets
             .iter()
-            .map(|a| gpu::RenderTarget {
-                view: a.view.handle(),
-                load_op: a.load_op,
-                store_op: match &a.store_op {
-                    StoreOp::Store => gpu::StoreOp::Store,
-                    StoreOp::DontCare => gpu::StoreOp::DontCare,
-                    StoreOp::Resolve(resolve_attachment) => {
-                        gpu::StoreOp::Resolve(gpu::ResolveAttachment {
-                            view: resolve_attachment.view.handle(),
-                            mode: resolve_attachment.mode,
-                        })
-                    }
-                },
+            .map(|a| {
+                debug_assert!(a.texture_layout == TextureLayout::RenderTarget
+                    || a.texture_layout == TextureLayout::General);
+
+                gpu::RenderTarget {
+                    view: a.view.handle(),
+                    load_op: a.load_op,
+                    store_op: match &a.store_op {
+                        StoreOp::Store => gpu::StoreOp::Store,
+                        StoreOp::DontCare => gpu::StoreOp::DontCare,
+                        StoreOp::Resolve(resolve_attachment) => {
+                            debug_assert!(resolve_attachment.texture_layout == TextureLayout::RenderTarget
+                                || resolve_attachment.texture_layout == TextureLayout::General
+                                || resolve_attachment.texture_layout == TextureLayout::ResolveDst);
+
+                            gpu::StoreOp::Resolve(gpu::ResolveAttachment {
+                                view: resolve_attachment.view.handle(),
+                                mode: resolve_attachment.mode,
+                                texture_layout: if self.cares_about_texture_layout { resolve_attachment.texture_layout } else { TextureLayout::General },
+                            })
+                        }
+                    },
+                    texture_layout: if self.cares_about_texture_layout { a.texture_layout } else { TextureLayout::General },
+                }
             })
             .collect();
 
@@ -1029,19 +1070,28 @@ impl<'a> CommandBuffer<'a> {
             renderpass_info
                 .depth_stencil
                 .as_ref()
-                .map(|a| gpu::DepthStencilAttachment {
-                    view: a.view.handle(),
-                    load_op: a.load_op,
-                    store_op: match &a.store_op {
-                        StoreOp::Store => gpu::StoreOp::Store,
-                        StoreOp::DontCare => gpu::StoreOp::DontCare,
-                        StoreOp::Resolve(resolve_attachment) => {
-                            gpu::StoreOp::Resolve(gpu::ResolveAttachment {
-                                view: resolve_attachment.view.handle(),
-                                mode: resolve_attachment.mode,
-                            })
-                        }
-                    },
+                .map(|a| {
+                    debug_assert!(a.texture_layout == TextureLayout::DepthStencilRead
+                        || a.texture_layout == TextureLayout::DepthStencilReadWrite
+                        || a.texture_layout == TextureLayout::General
+                        || a.texture_layout == TextureLayout::GeneralReadOnly);
+
+                    gpu::DepthStencilAttachment {
+                        view: a.view.handle(),
+                        load_op: a.load_op,
+                        store_op: match &a.store_op {
+                            StoreOp::Store => gpu::StoreOp::Store,
+                            StoreOp::DontCare => gpu::StoreOp::DontCare,
+                            StoreOp::Resolve(resolve_attachment) => {
+                                gpu::StoreOp::Resolve(gpu::ResolveAttachment {
+                                    view: resolve_attachment.view.handle(),
+                                    mode: resolve_attachment.mode,
+                                    texture_layout: if self.cares_about_texture_layout { resolve_attachment.texture_layout } else { TextureLayout::General }
+                                })
+                            }
+                        },
+                        texture_layout: if self.cares_about_texture_layout { a.texture_layout } else { TextureLayout::General },
+                    }
                 });
 
         self.active_query_range = renderpass_info.query_range.clone();
@@ -1462,18 +1512,21 @@ pub enum StoreOp<'a> {
 pub struct ResolveAttachment<'a> {
     pub view: &'a super::TextureView,
     pub mode: ResolveMode,
+    pub texture_layout: TextureLayout,
 }
 
 pub struct RenderTarget<'a> {
     pub view: &'a super::TextureView,
     pub load_op: LoadOpColor,
     pub store_op: StoreOp<'a>,
+    pub texture_layout: TextureLayout,
 }
 
 pub struct DepthStencilAttachment<'a> {
     pub view: &'a super::TextureView,
     pub load_op: LoadOpDepthStencil,
     pub store_op: StoreOp<'a>,
+    pub texture_layout: TextureLayout,
 }
 
 #[derive(Clone)]

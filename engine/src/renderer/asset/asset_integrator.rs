@@ -160,7 +160,7 @@ impl AssetIntegrator {
         };
 
         let bindless_index = if self.device.supports_bindless() {
-            self.device.insert_texture_into_bindless_heap(&view)
+            self.device.insert_texture_into_bindless_heap(&view, if self.device.cares_about_texture_layout() { TextureLayout::Sampled } else { TextureLayout::General })
         } else {
             None
         };

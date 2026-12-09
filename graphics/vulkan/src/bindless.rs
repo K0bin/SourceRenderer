@@ -10,7 +10,7 @@ use ash::vk::{
 };
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu;
-
+use sourcerenderer_core::gpu::TextureLayout;
 use super::*;
 
 pub struct VkBindlessDescriptorSet {
@@ -131,13 +131,13 @@ impl VkBindlessDescriptorSet {
         lock.descriptor_set
     }
 
-    pub fn write_texture_descriptor(&self, slot: u32, texture: &VkTextureView) {
+    pub fn write_texture_descriptor(&self, slot: u32, texture: &VkTextureView, layout: TextureLayout) {
         let lock = self.inner.lock().unwrap();
 
         let image_info = vk::DescriptorImageInfo {
             sampler: vk::Sampler::null(),
             image_view: texture.view_handle(),
-            image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            image_layout: texture_layout_to_image_layout(layout),
         };
         unsafe {
             self.device.update_descriptor_sets(

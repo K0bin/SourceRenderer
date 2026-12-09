@@ -323,6 +323,7 @@ impl ShadowMapPass {
                     view: shadow_map.view(),
                     load_op: LoadOpDepthStencil::Clear(ClearDepthStencilValue::DEPTH_ONE),
                     store_op: StoreOp::Store,
+                    texture_layout: TextureLayout::DepthStencilReadWrite,
                 }),
                 query_range: None,
                 resume_suspend: RenderPassResumeSuspend::empty(),

@@ -41,7 +41,7 @@ impl AssetPlaceholders {
             Some("AssetZeroTextureView"),
         );
         let zero_index = if device.supports_bindless() {
-            device.insert_texture_into_bindless_heap(&zero_view)
+            device.insert_texture_into_bindless_heap(&zero_view, TextureLayout::Sampled)
         } else {
             None
         };
@@ -78,7 +78,7 @@ impl AssetPlaceholders {
             Some("AssetZeroTextureBlackView"),
         );
         let zero_black_index = if device.supports_bindless() {
-            device.insert_texture_into_bindless_heap(&zero_view_black)
+            device.insert_texture_into_bindless_heap(&zero_view_black, TextureLayout::Sampled)
         } else {
             None
         };

@@ -271,6 +271,7 @@ impl GraphicsContext {
             &self.destroyer,
             queue_type,
             Some(&format!("Cmd Buffer for frame {}", self.current_frame)),
+            self.device.cares_about_texture_layout(),
         );
         cmd_buffer.begin();
         cmd_buffer

@@ -292,6 +292,6 @@ impl SsaoPass {
             HistoryResourceEntry::Current,
         );
         cmd_buffer.flush_barriers();
-        cmd_buffer.copy_clear_texture(ssao.texture(), 0, 0, [f32::to_bits(1.0f32); 4]);
+        cmd_buffer.copy_clear_texture(ssao.texture(), TextureSubresource { array_layer: 0, mip_level: 0 }, TextureLayout::CopyDst, [f32::to_bits(1.0f32); 4]);
     }
 }

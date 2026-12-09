@@ -6,7 +6,7 @@ use crate::{
 };
 use bitflags::bitflags;
 use js_sys::wasm_bindgen::{JsCast, prelude::Closure};
-use sourcerenderer_core::gpu::{MemoryInfo, PipelineShaderStage};
+use sourcerenderer_core::gpu::{MemoryInfo, PipelineShaderStage, TextureLayout};
 use sourcerenderer_core::{
     align_up_32,
     gpu::{self, Texture as _},
@@ -422,7 +422,12 @@ impl gpu::Device<WebGPUBackend> for WebGPUDevice {
         })
     }
 
-    unsafe fn insert_texture_into_bindless_heap(&self, _slot: u32, _texture: &WebGPUTextureView) {
+    unsafe fn insert_texture_into_bindless_heap(
+        &self,
+        _slot: u32,
+        _texture: &WebGPUTextureView,
+        _texture_layout: TextureLayout,
+    ) {
         panic!("WebGPU does not support bindless textures");
     }
 

@@ -188,11 +188,13 @@ impl GeometryPass {
                 view: &backbuffer,
                 load_op: LoadOpColor::Clear(ClearColor::from_u32([0, 0, 0, 255])),
                 store_op: StoreOp::Store,
+                texture_layout: TextureLayout::RenderTarget,
             }],
             depth_stencil: Some(&DepthStencilAttachment {
                 view: dsv.view(),
                 load_op: LoadOpDepthStencil::Clear(ClearDepthStencilValue::DEPTH_ONE),
                 store_op: StoreOp::Store,
+                texture_layout: TextureLayout::DepthStencilReadWrite,
             }),
             query_range: None,
             resume_suspend: RenderPassResumeSuspend::empty(),

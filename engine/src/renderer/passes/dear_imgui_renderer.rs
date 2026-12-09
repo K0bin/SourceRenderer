@@ -390,6 +390,7 @@ impl DearImguiRenderer {
                 view: backbuffer_view,
                 load_op: LoadOpColor::Load,
                 store_op: StoreOp::Store,
+                texture_layout: TextureLayout::RenderTarget,
             }],
             depth_stencil: None,
             resume_suspend: RenderPassResumeSuspend::empty(),

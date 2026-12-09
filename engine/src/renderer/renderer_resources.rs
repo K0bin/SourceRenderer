@@ -319,7 +319,7 @@ impl RendererResources {
         range: &BarrierTextureRange,
         mut stages: BarrierSync,
         mut access: BarrierAccess,
-        layout: TextureLayout,
+        mut layout: TextureLayout,
         discard: bool,
         history: HistoryResourceEntry,
     ) -> TextureAccessor<'a> {
@@ -354,6 +354,10 @@ impl RendererResources {
             texture_ab.b.as_ref().unwrap()
         };
 
+        if !self.device.cares_about_texture_layout() && layout != TextureLayout::Present {
+            layout = TextureLayout::General;
+        }
+
         let mut subresources: SmallVec<[ResourceViewType<TrackedTextureSubresource>; 1]> = SmallVec::new();
         let total_mip_level_count = texture.texture.info().mip_levels;
         for array_index in range.base_array_layer..range.base_array_layer + range.array_layer_length
@@ -380,7 +384,6 @@ impl RendererResources {
                     if WARN_ABOUT_READ_TO_READ_BARRIERS
                         && !access.is_write()
                         && !subresource_clone.access.is_write()
-                        && subresource_clone.layout == layout
                     {
                         log::warn!(
                             "READ TO READ BARRIER: Texture: \"{}\", stage: {:?}, access: {:?}",

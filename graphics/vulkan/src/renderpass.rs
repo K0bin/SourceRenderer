@@ -2,7 +2,7 @@ use super::*;
 use ash::vk;
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu;
-use sourcerenderer_core::gpu::RenderPassResumeSuspend;
+use sourcerenderer_core::gpu::{RenderPassResumeSuspend, TextureLayout};
 
 fn load_op_color_to_vk(load_op: gpu::LoadOpColor) -> vk::AttachmentLoadOp {
     match load_op {
@@ -82,6 +82,7 @@ pub(crate) fn begin_render_pass(
     let mut stencil_attachment: *const vk::RenderingAttachmentInfo = std::ptr::null();
 
     if let Some(dsv) = render_pass.depth_stencil.as_ref() {
+        assert_eq!(dsv.texture_layout, TextureLayout::General);
         let clear_value = if let gpu::LoadOpDepthStencil::Clear(clear_value) = dsv.load_op {
             clear_value
         } else {
@@ -93,7 +94,7 @@ pub(crate) fn begin_render_pass(
                 stencil: clear_value.stencil,
             },
         };
-        depth_stencil_attachment.image_layout = vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth_stencil_attachment.image_layout = texture_layout_to_image_layout(dsv.texture_layout);
         depth_stencil_attachment.image_view = dsv.view.view_handle();
         if let gpu::StoreOp::<VkBackend>::Resolve(resolve_view) = &dsv.store_op {
             depth_stencil_attachment.resolve_image_layout =
@@ -154,7 +155,7 @@ pub(crate) fn render_target_to_rendering_attachment_info<'a>(
         if let gpu::StoreOp::<VkBackend>::Resolve(resolve_attachment) = &render_target.store_op {
             (
                 resolve_attachment.view.view_handle(),
-                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                texture_layout_to_image_layout(resolve_attachment.texture_layout),
                 resolve_mode_to_vk(resolve_attachment.mode),
             )
         } else {
@@ -165,8 +166,8 @@ pub(crate) fn render_target_to_rendering_attachment_info<'a>(
         image_view: render_target.view.view_handle(),
         resolve_image_view: resolve_view,
         resolve_image_layout: resolve_layout,
-        resolve_mode: resolve_mode,
-        image_layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        resolve_mode,
+        image_layout: texture_layout_to_image_layout(render_target.texture_layout),
         load_op: load_op_color_to_vk(render_target.load_op),
         store_op: store_op_to_vk(&render_target.store_op),
         clear_value: if let gpu::LoadOpColor::Clear(clear_color) = render_target.load_op {

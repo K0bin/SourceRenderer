@@ -654,16 +654,19 @@ impl GeometryPass {
                     view: color_view.view(),
                     load_op: LoadOpColor::DontCare,
                     store_op: StoreOp::Store,
+                    texture_layout: TextureLayout::RenderTarget,
                 },
                 RenderTarget {
                     view: sss_view.view(),
                     load_op: LoadOpColor::Clear(ClearColor::BLACK),
                     store_op: StoreOp::Store,
+                    texture_layout: TextureLayout::RenderTarget,
                 },
                 RenderTarget {
                     view: normals_view.view(),
                     load_op: LoadOpColor::Clear(ClearColor::from_f32([0.0f32, 0.0f32, -1.0f32, 0.0f32])),
                     store_op: StoreOp::Store,
+                    texture_layout: TextureLayout::RenderTarget,
                 },
             ],
             depth_stencil: Some(&DepthStencilAttachment {
@@ -673,6 +676,7 @@ impl GeometryPass {
                     stencil: 0u32,
                 }),
                 store_op: StoreOp::Store,
+                texture_layout: TextureLayout::DepthStencilReadWrite,
             }),
             query_range: None,
             resume_suspend: RenderPassResumeSuspend::empty(),

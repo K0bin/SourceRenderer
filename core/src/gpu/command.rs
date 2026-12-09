@@ -252,11 +252,11 @@ pub trait CommandBuffer<B: GPUBackend> {
     unsafe fn blit(
         &mut self,
         src_texture: &B::Texture,
-        src_array_layer: u32,
-        src_mip_level: u32,
+        src_subresource: TextureSubresource,
+        src_layout: TextureLayout,
         dst_texture: &B::Texture,
-        dst_array_layer: u32,
-        dst_mip_level: u32,
+        dst_subresource: TextureSubresource,
+        dst_layout: TextureLayout,
     );
     unsafe fn set_stencil_reference(&mut self, reference: u32);
 
@@ -275,12 +275,12 @@ pub trait CommandBuffer<B: GPUBackend> {
     unsafe fn copy_texture(
         &mut self,
         src: &B::Texture,
-        dst: &B::Texture,
-        src_layout: TextureLayout,
-        dst_layout: TextureLayout,
         src_subresource: TextureSubresource,
-        dst_subresource: TextureSubresource,
+        src_layout: TextureLayout,
         src_offset: Vec3UI,
+        dst: &B::Texture,
+        dst_subresource: TextureSubresource,
+        dst_layout: TextureLayout,
         dst_offset: Vec3UI,
         extent: Vec3UI,
     );
@@ -288,8 +288,8 @@ pub trait CommandBuffer<B: GPUBackend> {
     unsafe fn copy_clear_texture(
         &mut self,
         view: &B::Texture,
-        array_layer: u32,
-        mip_level: u32,
+        texture_subresource: TextureSubresource,
+        texture_layout: TextureLayout,
         values: [u32; 4],
     );
     unsafe fn copy_clear_buffer(
@@ -427,18 +427,21 @@ pub enum ResolveMode {
 pub struct ResolveAttachment<'a, B: GPUBackend> {
     pub view: &'a B::TextureView,
     pub mode: ResolveMode,
+    pub texture_layout: TextureLayout,
 }
 
 pub struct RenderTarget<'a, B: GPUBackend> {
     pub view: &'a B::TextureView,
     pub load_op: LoadOpColor,
     pub store_op: StoreOp<'a, B>,
+    pub texture_layout: TextureLayout,
 }
 
 pub struct DepthStencilAttachment<'a, B: GPUBackend> {
     pub view: &'a B::TextureView,
     pub load_op: LoadOpDepthStencil,
     pub store_op: StoreOp<'a, B>,
+    pub texture_layout: TextureLayout,
 }
 
 bitflags! {

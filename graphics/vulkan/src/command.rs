@@ -739,11 +739,11 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
     unsafe fn blit(
         &mut self,
         src_texture: &VkTexture,
-        src_array_layer: u32,
-        src_mip_level: u32,
+        src_subresource: TextureSubresource,
+        src_layout: TextureLayout,
         dst_texture: &VkTexture,
-        dst_array_layer: u32,
-        dst_mip_level: u32,
+        dst_subresource: TextureSubresource,
+        dst_layout: TextureLayout,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         debug_assert!(!self.is_in_render_pass);
@@ -754,14 +754,14 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
             self.device.cmd_blit_image(
                 self.cmd_buffer,
                 src_texture.handle(),
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                texture_layout_to_image_layout(src_layout),
                 dst_texture.handle(),
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                texture_layout_to_image_layout(dst_layout),
                 &[vk::ImageBlit {
                     src_subresource: vk::ImageSubresourceLayers {
                         aspect_mask: aspect_mask_from_format(src_info.format),
-                        mip_level: src_mip_level,
-                        base_array_layer: src_array_layer,
+                        mip_level: src_subresource.mip_level,
+                        base_array_layer: src_subresource.array_layer,
                         layer_count: 1,
                     },
                     src_offsets: [
@@ -774,8 +774,8 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
                     ],
                     dst_subresource: vk::ImageSubresourceLayers {
                         aspect_mask: aspect_mask_from_format(dst_info.format),
-                        mip_level: dst_mip_level,
-                        base_array_layer: dst_array_layer,
+                        mip_level: dst_subresource.mip_level,
+                        base_array_layer: dst_subresource.array_layer,
                         layer_count: 1,
                     },
                     dst_offsets: [
@@ -1218,8 +1218,8 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
     unsafe fn copy_clear_texture(
         &mut self,
         texture: &VkTexture,
-        array_layer: u32,
-        mip_level: u32,
+        texture_subresource: TextureSubresource,
+        texture_layout: TextureLayout,
         values: [u32; 4],
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
@@ -1229,9 +1229,9 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
 
         let range = vk::ImageSubresourceRange {
             aspect_mask,
-            base_mip_level: mip_level,
+            base_mip_level: texture_subresource.mip_level,
             level_count: 1,
-            base_array_layer: array_layer,
+            base_array_layer: texture_subresource.array_layer,
             layer_count: 1,
         };
 
@@ -1242,7 +1242,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
                 self.device.cmd_clear_depth_stencil_image(
                     self.cmd_buffer,
                     texture.handle(),
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    texture_layout_to_image_layout(texture_layout),
                     &vk::ClearDepthStencilValue {
                         depth: values[0] as f32,
                         stencil: values[1],
@@ -1253,7 +1253,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
                 self.device.cmd_clear_color_image(
                     self.cmd_buffer,
                     texture.handle(),
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    texture_layout_to_image_layout(texture_layout),
                     &vk::ClearColorValue { uint32: values },
                     &[range],
                 );
@@ -1394,12 +1394,12 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
     unsafe fn copy_texture(
         &mut self,
         src: &VkTexture,
-        dst: &VkTexture,
-        src_layout: TextureLayout,
-        dst_layout: TextureLayout,
         src_subresource: TextureSubresource,
-        dst_subresource: TextureSubresource,
+        src_layout: TextureLayout,
         src_offset: Vec3UI,
+        dst: &VkTexture,
+        dst_subresource: TextureSubresource,
+        dst_layout: TextureLayout,
         dst_offset: Vec3UI,
         extent: Vec3UI,
     ) {

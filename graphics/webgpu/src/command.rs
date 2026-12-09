@@ -700,61 +700,61 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
     unsafe fn blit(
         &mut self,
         src_texture: &WebGPUTexture,
-        src_array_layer: u32,
-        src_mip_level: u32,
+        src_subresource: TextureSubresource,
+        src_layout: TextureLayout,
         dst_texture: &WebGPUTexture,
-        dst_array_layer: u32,
-        dst_mip_level: u32,
+        dst_subresource: TextureSubresource,
+        dst_layout: TextureLayout,
     ) {
         let cmd_buffer = self.get_recording_mut();
         cmd_buffer.end_non_rendering_encoders();
 
         let src_info = GpuTexelCopyTextureInfo::new(src_texture.handle());
-        src_info.set_mip_level(src_mip_level);
+        src_info.set_mip_level(src_subresource.mip_level);
         let mut src_origin = [
             js_sys::Number::from(0),
             js_sys::Number::from(0),
             js_sys::Number::from(0),
         ];
         if src_texture.info().dimension == gpu::TextureDimension::Dim3D {
-            assert_eq!(src_array_layer, 0);
+            assert_eq!(src_subresource.array_layer, 0);
         } else {
-            src_origin[2] = js_sys::Number::from(src_array_layer);
+            src_origin[2] = js_sys::Number::from(src_subresource.array_layer);
         }
         src_info.set_origin(&src_origin);
 
         let dst_info = GpuTexelCopyTextureInfo::new(dst_texture.handle());
-        dst_info.set_mip_level(dst_mip_level);
+        dst_info.set_mip_level(dst_subresource.mip_level);
         let mut dst_origin = [
             js_sys::Number::from(0),
             js_sys::Number::from(0),
             js_sys::Number::from(0),
         ];
         if dst_texture.info().dimension == gpu::TextureDimension::Dim3D {
-            assert_eq!(dst_array_layer, 0);
+            assert_eq!(dst_subresource.array_layer, 0);
         } else {
-            dst_origin[2] = js_sys::Number::from(dst_array_layer);
+            dst_origin[2] = js_sys::Number::from(dst_subresource.array_layer);
         }
         dst_info.set_origin(&dst_origin);
 
         assert_eq!(
-            (src_texture.info().width >> src_mip_level).max(1),
-            (dst_texture.info().width >> dst_mip_level).max(1)
+            (src_texture.info().width >> src_subresource.mip_level).max(1),
+            (dst_texture.info().width >> dst_subresource.mip_level).max(1)
         );
         assert_eq!(
-            (src_texture.info().height >> src_mip_level).max(1),
-            (dst_texture.info().height >> dst_mip_level).max(1)
+            (src_texture.info().height >> src_subresource.mip_level).max(1),
+            (dst_texture.info().height >> dst_subresource.mip_level).max(1)
         );
         assert_eq!(
-            (src_texture.info().depth >> src_mip_level).max(1),
-            (dst_texture.info().depth >> dst_mip_level).max(1)
+            (src_texture.info().depth >> src_subresource.mip_level).max(1),
+            (dst_texture.info().depth >> dst_subresource.mip_level).max(1)
         );
 
-        let copy_size = GpuExtent3dDict::new((src_texture.info().width >> src_mip_level).max(1));
-        copy_size.set_height((src_texture.info().height >> src_mip_level).max(1));
+        let copy_size = GpuExtent3dDict::new((src_texture.info().width >> src_subresource.mip_level).max(1));
+        copy_size.set_height((src_texture.info().height >> dst_subresource.mip_level).max(1));
         if src_texture.info().dimension == gpu::TextureDimension::Dim3D {
-            copy_size.set_depth_or_array_layers((src_texture.info().depth >> src_mip_level).max(1));
-            assert_eq!(dst_array_layer, 0);
+            copy_size.set_depth_or_array_layers((src_texture.info().depth >> dst_subresource.mip_level).max(1));
+            assert_eq!(dst_subresource.array_layer, 0);
         } else {
             copy_size.set_depth_or_array_layers(1);
             assert_eq!(src_texture.info().depth, 1);
@@ -904,12 +904,12 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
     unsafe fn copy_texture(
         &mut self,
         src: &WebGPUTexture,
-        dst: &WebGPUTexture,
-        _src_layout: TextureLayout,
-        _dst_layout: TextureLayout,
         src_subresource: TextureSubresource,
-        dst_subresource: TextureSubresource,
+        _src_layout: TextureLayout,
         src_offset: Vec3UI,
+        dst: &WebGPUTexture,
+        dst_subresource: TextureSubresource,
+        _dst_layout: TextureLayout,
         dst_offset: Vec3UI,
         extent: Vec3UI,
     ) {
@@ -941,8 +941,8 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
     unsafe fn copy_clear_texture(
         &mut self,
         _view: &WebGPUTexture,
-        _array_layer: u32,
-        _mip_level: u32,
+        _texture_subresource: TextureSubresource,
+        _texture_layout: TextureLayout,
         _values: [u32; 4],
     ) {
         todo!("TODO: Write a compute shader to clear storage textures")

@@ -73,6 +73,7 @@ impl BlitPass {
                 view: dst_view,
                 load_op: LoadOpColor::DontCare,
                 store_op: StoreOp::Store,
+                texture_layout: TextureLayout::RenderTarget,
             }],
             depth_stencil: None,
             query_range: None,

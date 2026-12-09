@@ -118,6 +118,14 @@ impl Transfer {
         }
     }
 
+    fn texture_layout(&self, texture_layout: TextureLayout) -> TextureLayout {
+        if !self.device.cares_about_texture_layout() && texture_layout != TextureLayout::Undefined {
+            TextureLayout::General
+        } else {
+            texture_layout
+        }
+    }
+
     pub fn init_texture_from_buffer(
         &self,
         texture: &Arc<Texture>,
@@ -134,7 +142,7 @@ impl Transfer {
                 old_sync: BarrierSync::empty(),
                 new_sync: BarrierSync::COPY,
                 old_layout: TextureLayout::Undefined,
-                new_layout: TextureLayout::CopyDst,
+                new_layout: self.texture_layout(TextureLayout::CopyDst),
                 old_access: BarrierAccess::empty(),
                 new_access: BarrierAccess::COPY_WRITE,
                 texture: texture.clone(),
@@ -172,8 +180,8 @@ impl Transfer {
             OwnedBarrier::TextureBarrier {
                 old_sync: BarrierSync::COPY,
                 new_sync: BarrierSync::all(),
-                old_layout: TextureLayout::CopyDst,
-                new_layout: TextureLayout::Sampled,
+                old_layout: self.texture_layout(TextureLayout::CopyDst),
+                new_layout: self.texture_layout(TextureLayout::Sampled),
                 old_access: BarrierAccess::COPY_WRITE,
                 new_access: BarrierAccess::SHADER_READ,
                 texture: texture.clone(),
@@ -369,7 +377,7 @@ impl Transfer {
                 texture.handle(),
                 &gpu::CPUTextureTransition {
                     old_layout: TextureLayout::Undefined,
-                    new_layout: TextureLayout::Sampled,
+                    new_layout: self.texture_layout(TextureLayout::Sampled),
                     texture: texture.handle(),
                     range: BarrierTextureRange {
                         base_mip_level: 0,
@@ -382,7 +390,7 @@ impl Transfer {
             device.handle().copy_to_texture(
                 data.as_ptr() as *const c_void,
                 texture.handle(),
-                TextureLayout::Sampled,
+                self.texture_layout(TextureLayout::Sampled),
                 &MemoryTextureCopyRegion {
                     row_pitch: 0,
                     slice_pitch: 0,
@@ -449,7 +457,7 @@ impl Transfer {
                 old_sync: BarrierSync::empty(),
                 new_sync: BarrierSync::COPY,
                 old_layout: TextureLayout::Undefined,
-                new_layout: TextureLayout::CopyDst,
+                new_layout: self.texture_layout(TextureLayout::CopyDst),
                 old_access: BarrierAccess::empty(),
                 new_access: BarrierAccess::COPY_WRITE,
                 texture: texture.clone(),
@@ -490,8 +498,8 @@ impl Transfer {
                     new_sync: BarrierSync::empty(),
                     old_access: BarrierAccess::COPY_WRITE,
                     new_access: BarrierAccess::empty(),
-                    old_layout: TextureLayout::CopyDst,
-                    new_layout: TextureLayout::Sampled,
+                    old_layout: self.texture_layout(TextureLayout::CopyDst),
+                    new_layout: self.texture_layout(TextureLayout::Sampled),
                     range: BarrierTextureRange {
                         base_mip_level: mip_level,
                         mip_level_length: 1,
@@ -520,8 +528,8 @@ impl Transfer {
                 new_sync: BarrierSync::all(),
                 old_access: BarrierAccess::empty(),
                 new_access: BarrierAccess::MEMORY_READ,
-                old_layout: TextureLayout::CopyDst,
-                new_layout: TextureLayout::Sampled,
+                old_layout: self.texture_layout(TextureLayout::CopyDst),
+                new_layout: self.texture_layout(TextureLayout::Sampled),
                 range: BarrierTextureRange {
                     base_mip_level: mip_level,
                     mip_level_length: 1,
@@ -691,7 +699,7 @@ impl Transfer {
                 },
 
                 TransferCopy::BufferToImage { src, dst, region } => unsafe {
-                    api_cmd_buffer.copy_buffer_to_texture(src.handle(), dst.handle(), TextureLayout::CopyDst, &region);
+                    api_cmd_buffer.copy_buffer_to_texture(src.handle(), dst.handle(), self.texture_layout(TextureLayout::CopyDst), &region);
                 },
             }
 

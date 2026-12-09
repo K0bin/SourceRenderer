@@ -376,18 +376,18 @@ impl ImageBasedLightingPreparation {
         for face in 0..6 {
             cmd_buffer.copy_texture(
                 cube.texture(),
-                filtered_cube_specular.texture(),
+                TextureSubresource {
+                    array_layer: face,
+                    mip_level: 0,
+                },
                 TextureLayout::GeneralReadOnly,
-                TextureLayout::General,
-                TextureSubresource {
-                    array_layer: face,
-                    mip_level: 0,
-                },
-                TextureSubresource {
-                    array_layer: face,
-                    mip_level: 0,
-                },
                 Vec3UI::new(0, 0, 0),
+                filtered_cube_specular.texture(),
+                TextureSubresource {
+                    array_layer: face,
+                    mip_level: 0,
+                },
+                TextureLayout::General,
                 Vec3UI::new(0, 0, 0),
                 Vec3UI::new(info_specular.width, info_specular.height, 1),
             );
@@ -494,9 +494,9 @@ impl ImageBasedLightingPreparation {
         );
         cmd_buffer.flush_barriers();
 
-        cmd_buffer.copy_clear_texture(diffuse.texture(), 0, 0, [0u32, 0u32, 0u32, 0u32]);
+        cmd_buffer.copy_clear_texture(diffuse.texture(), TextureSubresource { array_layer: 0, mip_level: 0 }, TextureLayout::CopyDst, [0u32, 0u32, 0u32, 0u32]);
         for mip in 0..info.mip_levels {
-            cmd_buffer.copy_clear_texture(specular.texture(), 0, mip, [0u32, 0u32, 0u32, 0u32]);
+            cmd_buffer.copy_clear_texture(specular.texture(), TextureSubresource { array_layer: 0, mip_level: mip }, TextureLayout::CopyDst, [0u32, 0u32, 0u32, 0u32]);
         }
     }
 
