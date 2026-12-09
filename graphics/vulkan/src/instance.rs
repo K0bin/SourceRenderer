@@ -243,6 +243,12 @@ impl VkInstance {
         }
         let callback_data = callback_data_opt.unwrap();
 
+        if let Ok(env_var_val) = std::env::var("VK_EXIT_ON_ERROR") {
+            if &env_var_val == "1" && message_severity == vk::DebugUtilsMessageSeverityFlagsEXT::ERROR {
+                panic!("Vulkan error: {:?}", unsafe { CStr::from_ptr(callback_data.p_message) });
+            }
+        }
+
         log::log!(
             Self::vulkan_severity_to_log(message_severity),
             "Vulkan message: {:?}: {:?}",
