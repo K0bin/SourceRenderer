@@ -46,12 +46,56 @@ vec3 interpolateVertices(uvec3 pos1, uvec3 pos2) {
 }
 
 
+vec3 surfaceNetsVertexPos(uvec3 cellBase) {
+    uvec3 cornerPos[8];
+    uint cornerInsideMask = 0u;
+
+    for (uint i = 0u; i < 8u; i++) {
+        uvec3 offset = uvec3(
+                ((i >> 1u) ^ i) & 1u,
+                (i >> 2u) & 1u,
+                (i >> 1u) & 1u
+        );
+        uvec3 p = cellBase + offset;
+        cornerPos[i] = p;
+
+        float d = texelFetch(sampler3D(densityMap, samplerNearest), ivec3(p), int(lod)).x;
+        cornerInsideMask |= uint(d >= threshold) << i;
+    }
+
+    vec3 avgPos = vec3(0.0);
+    uint crossings = 0u;
+
+    const uvec2 cellEdges[12] = uvec2[12] (
+        uvec2(0u, 1u), uvec2(1u, 2u), uvec2(2u, 3u), uvec2(3u, 0u), // bottom (y = 0)
+        uvec2(4u, 5u), uvec2(5u, 6u), uvec2(6u, 7u), uvec2(7u, 4u), // top    (y = 1)
+        uvec2(0u, 4u), uvec2(1u, 5u), uvec2(2u, 6u), uvec2(3u, 7u)  // vertical pillars
+    );
+    for (uint e = 0u; e < 12u; e++) {
+        uint i0 = cellEdges[e].x;
+        uint i1 = cellEdges[e].y;
+        bool corner0Inside = (cornerInsideMask & (1u << i0)) != 0u;
+        bool corner1Inside = (cornerInsideMask & (1u << i1)) != 0u;
+        if (corner0Inside != corner1Inside) {
+            avgPos += interpolateVertices(cornerPos[i0], cornerPos[i1]);
+            crossings++;
+        }
+    }
+
+    return crossings > 0u ? (avgPos / float(crossings)) : (vec3(cellBase) + 0.5);
+}
+
+
 vec3 vertexPosFromKey(uint vertexKey) {
     uvec3 size = uvec3(512u * 2u + 1u);
     uvec3 pos = vectorFromVoxelIndex(vertexKey, size);
 
     uvec3 pos1 = pos / 2u;
     uvec3 pos2 = pos1 + (pos % 2u);
+
+    if (pos1 == pos2) {
+        return surfaceNetsVertexPos(pos1);
+    }
 
     return interpolateVertices(pos1, pos2);
 }

@@ -69,12 +69,16 @@ layout(push_constant, std430) uniform Config {
 };
 
 
-uvec3 indexOffset(uint idx) {
+uvec3 relativeVoxelKeyPos(uint voxelKey) {
     return uvec3(
-            ((idx >> 1u) ^ idx) & 1u,
-            (idx >> 2u) & 1u,
-            (idx >> 1u) & 1u
+            ((voxelKey >> 1u) ^ voxelKey) & 1u,
+            (voxelKey >> 2u) & 1u,
+            (voxelKey >> 1u) & 1u
     );
+}
+
+uint relativeVoxelKeyIndex(uvec3 relativePos) {
+    return ((relativePos.x + relativePos.z) & 1u) + relativePos.z * 2u + relativePos.y * 4u;
 }
 
 uint vertexKey(uvec3 pos1, uvec3 pos2) {
@@ -83,9 +87,9 @@ uint vertexKey(uvec3 pos1, uvec3 pos2) {
     return voxelIndex(pos, size);
 }
 
-uint vertexKeyFromIndexOffsets(uvec3 invocationPos, uint idx1, uint idx2) {
-    uvec3 vertexPos1 = invocationPos + indexOffset(idx1);
-    uvec3 vertexPos2 = invocationPos + indexOffset(idx2);
+uint vertexKeyFromRelativeVoxelKey(uvec3 invocationPos, uint idx1, uint idx2) {
+    uvec3 vertexPos1 = invocationPos + relativeVoxelKeyPos(idx1);
+    uvec3 vertexPos2 = invocationPos + relativeVoxelKeyPos(idx2);
     uint vtxKey = vertexKey(vertexPos1, vertexPos2);
     return vtxKey;
 }
@@ -104,15 +108,19 @@ uint marchingCubesVertexKey(uvec3 invocationPos, uint index) {
     uint idx1 = iDiv3 + uint(iMod3 == 1u) * 4u;
     uint idx2 = (iDiv3 + uint(iMod3 != 2u)) % 4u + uint(iMod3 != 0u) * 4u;
 
-    uint vtxKey = vertexKeyFromIndexOffsets(invocationPos, idx1, idx2);
+    uint vtxKey = vertexKeyFromRelativeVoxelKey(invocationPos, idx1, idx2);
     return vtxKey;
 }
 
 const uint maxIndices = (512u * 512u * 512u) / 100u * 15u;
+const uint primitiveRestart = 0xFFFFFFFFu;
 
 const bool debugCullingAsPoints = false;
 
-layout(constant_id = 1) const bool renderDebugCube = false;
+const uint RenderModeMarchingCubes = 0u;
+const uint RenderModeDebugCubes = 1u;
+const uint RenderModeSurfaceNet = 2u;
+layout(constant_id = 1) const uint renderMode = RenderModeSurfaceNet;
 const uvec3 cubePositions[8] = uvec3[8](
         uvec3(0, 0, 0), uvec3(1, 0, 0),
         uvec3(1, 1, 0), uvec3(0, 1, 0),
@@ -124,6 +132,37 @@ const int cubeIndices[cubeIndexCount] = int[cubeIndexCount](
         3, 7, 0, 4, 1, 5, 2, 6, -1, // Left, Front, Right
         3, 2, 7, 6, 4, 5, 0, 1, -1  // Top, Back, Bottom
 );
+
+uint surfaceNetEdgesMask(uint voxelKey, uvec3 base) {
+    bool c0 = (voxelKey & (1u << relativeVoxelKeyIndex(uvec3(0u, 0u, 0u)))) != 0u;
+    bool cx = (voxelKey & (1u << relativeVoxelKeyIndex(uvec3(1u, 0u, 0u)))) != 0u;
+    bool cy = (voxelKey & (1u << relativeVoxelKeyIndex(uvec3(0u, 1u, 0u)))) != 0u;
+    bool cz = (voxelKey & (1u << relativeVoxelKeyIndex(uvec3(0u, 0u, 1u)))) != 0u;
+
+    uint edges = 0u;
+    edges |= uint((c0 != cx) && all(greaterThan(base.yz, uvec2(0u)))) << 0u;
+    edges |= uint((c0 != cy) && all(greaterThan(base.xz, uvec2(0u)))) << 1u;
+    edges |= uint((c0 != cz) && all(greaterThan(base.xy, uvec2(0u)))) << 2u;
+    return edges;
+}
+
+void emitSurfaceNetsQuadStrip(
+        uint bufferIdx,
+        uint index,
+        uvec3 c0, uvec3 c1, uvec3 c2, uvec3 c3,
+        bool flipWinding
+) {
+    uint v0 = vertexKey(c0, c0);
+    uint v1 = vertexKey(c1, c1);
+    uint v2 = vertexKey(c2, c2);
+    uint v3 = vertexKey(c3, c3);
+
+    indicesBuffers[bufferIdx].indices[index + 0u] = v0;
+    indicesBuffers[bufferIdx].indices[index + 1u] = flipWinding ? v3 : v1;
+    indicesBuffers[bufferIdx].indices[index + 2u] = flipWinding ? v1 : v3;
+    indicesBuffers[bufferIdx].indices[index + 3u] = v2;
+    indicesBuffers[bufferIdx].indices[index + 4u] = primitiveRestart;
+}
 
 void main() {
     uvec3 workgroupBase = culling ? workgroupPositions[gl_WorkGroupID.x].xyz : (gl_WorkGroupID * gl_WorkGroupSize);
@@ -190,20 +229,39 @@ void main() {
     if (empty || full)
     return;
 
+    //uint test = RenderModeMarchingCubes;
+    uint test = RenderModeSurfaceNet;
     for (uint j = 0u; j < finalThresholdsCount; j++) {
         uint voxelKey = voxelKeys[j];
         if (voxelKey == 0u || voxelKey == 255u)
         continue;
 
+        uint surfaceNetMask = 0u;
         uint indexCount;
-        if (!renderDebugCube) {
-            indexCount = tris[voxelKey][0u];
-            indexCount = min(indexCount, 15u);
-            if (indexCount == 0u)
-            continue;
-        } else {
-            indexCount = cubeIndexCount;
+        switch (test) {
+            case RenderModeMarchingCubes: {
+                indexCount = tris[voxelKey][0u];
+                indexCount = min(indexCount, 15u);
+            } break;
+
+            case RenderModeDebugCubes:
+                indexCount = cubeIndexCount;
+                break;
+
+            case RenderModeSurfaceNet: {
+                surfaceNetMask = surfaceNetEdgesMask(voxelKey, base);
+                indexCount = bitCount(surfaceNetMask) * 5u;
+                // 1 quad per edge, 4 indices per quad (triangle strip) + 1 primitive restart.
+                // TODO: Optimize it using triangle fans.
+            } break;
+
+            default:
+                indexCount = 0u;
+                break;
         }
+
+        if (indexCount == 0u)
+            continue;
 
         uint subgroupTotalIndices = subgroupAdd(indexCount);
         uint subgroupFirstIndex;
@@ -213,19 +271,69 @@ void main() {
         subgroupFirstIndex = subgroupBroadcastFirst(subgroupFirstIndex);
         uint firstIndex = subgroupFirstIndex + subgroupExclusiveAdd(indexCount);
 
+        if (firstIndex + indexCount > maxIndices)
+            continue;
+
         indicesBuffers[j].command.instanceCount = 1u;
 
-        if (!renderDebugCube) {
-            for (uint i = 0u; i < indexCount && firstIndex + indexCount < maxIndices; i++) {
-                int index = tris[voxelKey][1u + i];
-                indicesBuffers[j].indices[firstIndex + i] = index == -1 ? 0xFFFFFFFFu : marchingCubesVertexKey(base, tris[voxelKey][1u + i]);
-            }
-        } else {
-            for (uint i = 0u; i < indexCount && firstIndex + indexCount < maxIndices; i++) {
-                int index = cubeIndices[i];
-                uvec3 vtx = cubePositions[max(0u, cubeIndices[i])] + base;
-                indicesBuffers[j].indices[firstIndex + i] = index == -1 ? 0xFFFFFFFFu : vertexKey(vtx, vtx);
-            }
+        switch (test) {
+            case RenderModeMarchingCubes: {
+                for (uint i = 0u; i < indexCount; i++) {
+                    int index = tris[voxelKey][1u + i];
+                    indicesBuffers[j].indices[firstIndex + i] = index == -1 ? primitiveRestart : marchingCubesVertexKey(base, tris[voxelKey][1u + i]);
+                }
+            } break;
+
+            case RenderModeDebugCubes: {
+                for (uint i = 0u; i < indexCount; i++) {
+                    int index = cubeIndices[i];
+                    uvec3 vtx = cubePositions[max(0u, cubeIndices[i])] + base;
+                    indicesBuffers[j].indices[firstIndex + i] = index == -1 ? primitiveRestart : vertexKey(vtx, vtx);
+                }
+            } break;
+
+            case RenderModeSurfaceNet: {
+                bool flipWinding = (voxelKey & (1u << relativeVoxelKeyIndex(uvec3(0u)))) == 0u;
+                uint index = firstIndex;
+
+                if ((surfaceNetMask & (1u << 0u)) != 0u) {
+                    emitSurfaceNetsQuadStrip(
+                            j, index,
+                            base - uvec3(0u, 1u, 1u),
+                            base - uvec3(0u, 0u, 1u),
+                            base,
+                            base - uvec3(0u, 1u, 0u),
+                            flipWinding
+                    );
+                    index += 5u;
+                }
+
+                if ((surfaceNetMask & (1u << 1u)) != 0u) {
+                    emitSurfaceNetsQuadStrip(
+                            j, index,
+                            base - uvec3(1u, 0u, 1u),
+                            base - uvec3(1u, 0u, 0u),
+                            base,
+                            base - uvec3(0u, 0u, 1u),
+                            flipWinding
+                    );
+                    index += 5u;
+                }
+
+                if ((surfaceNetMask & (1u << 2u)) != 0u) {
+                    emitSurfaceNetsQuadStrip(
+                            j, index,
+                            base - uvec3(1u, 1u, 0u),
+                            base - uvec3(0u, 1u, 0u),
+                            base,
+                            base - uvec3(1u, 0u, 0u),
+                            flipWinding
+                    );
+                    index += 5u;
+                }
+            } break;
+
+            default: break;
         }
     }
 }
