@@ -486,7 +486,7 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
         let mut features_mesh_shader = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
         let mut _features_shader_atomic_float =
             vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default();
-        let mut features_unified_layouts =
+        let mut _features_unified_layouts =
             vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR::default();
         let mut enabled_extensions: Vec<&str> = vec![SWAPCHAIN_EXT_NAME];
 
@@ -547,10 +547,10 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
 
         if extensions.intersects(VkAdapterExtensionSupport::UNIFIED_IMAGE_LAYOUTS) {
             enabled_extensions.push(UNIFIED_IMAGE_LAYOUTS_EXT_NAME);
-            features_unified_layouts.unified_image_layouts = vk::TRUE;
-            features_unified_layouts.p_next = std::mem::replace(
+            _features_unified_layouts.unified_image_layouts = vk::TRUE;
+            _features_unified_layouts.p_next = std::mem::replace(
                 &mut enabled_features.p_next,
-                &mut features_unified_layouts
+                &mut _features_unified_layouts
                     as *mut vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR
                     as *mut c_void,
             );

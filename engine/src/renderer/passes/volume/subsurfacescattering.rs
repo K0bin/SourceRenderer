@@ -5,12 +5,10 @@ use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResource
 use bytemuck::{Pod, Zeroable};
 use sourcerenderer_core::gpu::SpecConstValue;
 use sourcerenderer_core::{Vec2, Vec2UI, Vec4};
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct SSSPass {
     pipeline: ComputePipelineHandle,
-    linear_sampler: Arc<Sampler>,
     kernel_buffer: Arc<BufferSlice>,
 }
 
@@ -140,7 +138,6 @@ impl SSSPass {
 
         Self {
             pipeline,
-            linear_sampler: Arc::new(sampler),
             kernel_buffer,
         }
     }
