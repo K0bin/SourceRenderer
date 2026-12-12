@@ -34,6 +34,7 @@ pub use self::drawable::{DrawablePart, RendererStaticDrawable, VolumeDrawableTra
 pub use self::ecs::{
     DirectionalLightComponent, Lightmap, PointLightComponent, StaticRenderableComponent,
     VolumeMeshInstance, VolumeRendererOptions, AmbientOcclusionOption,
+    VolumeRenderMode,
 };
 pub use self::light::PointLight;
 pub use self::renderer::Renderer;

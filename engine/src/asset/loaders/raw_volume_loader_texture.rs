@@ -227,6 +227,13 @@ impl AssetLoader for RawVolumeLoaderTexture {
                 max_value = max_value.max(val.to_f32());
             }
         }
+        
+        // TODO: INVERSE LERP them?
+        /*    
+float inverseLerp(float a, float b, float v) {
+    return (v - a) / (b - a);
+}
+         */
 
         for mip_values in &mut data {
             for val in mip_values {
