@@ -67,6 +67,16 @@ struct Hit {
 int maxMip() { return textureQueryLevels(sampler3D(densityMap, samplerNearest)) - 1; }
 int levelToMip(int level) { return max(maxMip() - level, 0); }
 
+float inverseLerp(float a, float b, float v) {
+    return (v - a) / (b - a);
+}
+
+float densityToSigma(float density) {
+    float density01 = clamp(inverseLerp(minDensity, maxDensity, density), 0.0, 1.0);
+    float alpha = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(density01, 0.5), 0.0).a;
+    return max(alpha, 1e-7);
+}
+
 float sampleDensity(vec3 uv) {
     return textureLod(sampler3D(densityMap, samplerLinear), uv, 0.0).x;
 }
@@ -283,7 +293,7 @@ vec3 trace(vec3 position, Ray ray) {
             return throughput * sampleEnvironment(dirWS, ray.type);
         }
 
-        float a = hit.density;
+        float a = densityToSigma(hit.density);
         float pBRDF = a * (1.0 - exp(-sd * length(hit.gradient)));
 
         vec3 f0Mat = mix(f0, hit.material.color, hit.material.metalness);
