@@ -952,10 +952,6 @@ impl GeometryPass {
                     ((volume_texture_lod_extents.z as f32) * drawable.slice_cut.z + 0.5f32) as u32,
                 ),
                 material_data: MaterialData {
-                    roughness: 0.6f32,
-                    metalness: 0.3f32,
-                    //roughness: 0.1f32,
-                    //metalness: 0.9f32,
                     f0: Vec3::new(0.04f32, 0.04f32, 0.04f32),
                     inv_model_matrix: Matrix4::inverse(&model_matrix),
                     lod: drawable.texture_lod,
