@@ -32,15 +32,11 @@ struct PushConstantData {
 struct MaterialData {
     inv_model_matrix: Matrix4,
     f0: Vec3,
-    roughness: f32,
-    metalness: f32,
     lod: u32,
     threshold: f32,
     width: f32,
     height: f32,
     _padding0: u32,
-    _padding1: u32,
-    _padding2: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
