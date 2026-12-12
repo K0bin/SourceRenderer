@@ -40,7 +40,6 @@ const int  MAX_STEPS    = 300;
 const int  OCTREE_LEVELS = 8;   // levels 0..7
 const uint RAY_PRIMARY = 0u, RAY_DIFFUSE = 1u, RAY_SPECULAR = 2u;
 
-uint rngState;
 float rand() {
     rngState = rngState * 747796405u + 2891336453u;
     uint w = ((rngState >> ((rngState >> 28u) + 4u)) ^ rngState) * 277803737u;
@@ -55,13 +54,13 @@ vec2 randomInCircle() {
 
 struct Material { vec3 color; float roughness; float metalness; };
 
-struct Hit {
+struct HitInfo {
     bool didHit;
-    vec3 posOS;
+    vec3 hitPointOS;
     vec3 normalOS;
     vec3 gradient;
-    float density;
     Material material;
+    bool debug;
 };
 
 int maxMip() { return textureQueryLevels(sampler3D(densityMap, samplerNearest)) - 1; }
@@ -140,15 +139,16 @@ Material sampleMaterial(float density) {
 }
 
 // Returns the new direction; cosine of the scattering angle is sampled analytically.
-vec3 samplePhaseHG(vec3 dir, float g, vec2 r) {
+vec3 samplePhaseHG(vec3 dir, float g, vec2 random) {
     float cosT;
-    if (abs(g) < 1e-3) cosT = 1.0 - 2.0 * r.x;
-    else {
-        float s = (1.0 - g * g) / (1.0 - g + 2.0 * g * r.x);
+    if (abs(g) < 1e-3) {
+        cosT = 1.0 - 2.0 * random.x;
+    } else {
+        float s = (1.0 - g * g) / (1.0 - g + 2.0 * g * random.x);
         cosT = (1.0 + g * g - s * s) / (2.0 * g);
     }
     float sinT = sqrt(clamp(1.0 - cosT * cosT, 0.0, 1.0));
-    float phi = TwoPI * r.y;
+    float phi = TwoPI * random.y;
     return getNormalMat(dir) * vec3(sinT * cos(phi), sinT * sin(phi), cosT);
 }
 
@@ -217,115 +217,173 @@ bool rayBounds(Ray r, out vec3 entry) {
     return true;
 }
 
-Hit deltaTrackOctree(vec3 position, Ray ray) {
-    Hit hit;
-    hit.didHit = false;
+const uint MaxSteps = 300u;
+HitInfo DeltaTrackOctree(vec3 position, Ray ray, inout uint rngState) {
+    HitInfo hitInfo = HitInfo(false, vec3(0.0), vec3(0.0), vec3(0.0), Material(vec3(0.0), 0.0, 0.0), false);
 
-    vec3 uv = position;
-    int level = 0;
-    ivec3 id = octreeId(level, clamp(uv, vec3(0.0), vec3(0.999999)));
+    vec3 uv = GetVolumeCoords(position);
+
+    // Initialize octree variables
+    int octreeLevel = 0;
+    ivec3 octreeId = GetOctreeId(octreeLevel, uv);
 
     float t = 0.0;
     vec3 dirWS = mat3(model) * ray.dirOS;
     float factor = 1.0 / length(dirWS);
 
-    for (int i = 0; i < MAX_STEPS; i++) {
-        vec3 prevPos = position + ray.dirOS * t;
+    for (int i = 0; i < MaxSteps; i++) {
+        vec3 prevSamplePos = position + ray.dirOS * t;
+        vec3 prevUV = GetVolumeCoords(prevSamplePos);
 
-        float sigmaTCell = max(densityToSigma(octreeValue(level, id)), 1e-4);
+        float octreeValue = GetOctreeValueById(octreeLevel, octreeId);
+        float sigmaTCell = DensityToSigma(octreeValue);
+
         float meanFreePath = 1.0 / sigmaTCell;
+        float cellSize = GetCellSize(octreeLevel);
 
-        if (level < OCTREE_LEVELS - 1 && meanFreePath < cellSize(level) * increaseThreshold) {
-            id = childId(level, id, clamp(prevPos, vec3(0.0), vec3(0.999999)));
-            level++;
-        } else if (level > 0) {
-            ivec3 parent = id / 2;
-            float parentSigma = max(densityToSigma(octreeValue(level - 1, parent)), 0.001);
-            if (1.0 / parentSigma > cellSize(level - 1) * increaseThreshold) {
-                id = parent;
-                level--;
-                sigmaTCell = parentSigma;
+        if (octreeLevel < 7 && meanFreePath < cellSize * increaseThreshold) {
+            octreeId = GetChildOctreeId(octreeLevel, octreeId, prevUV);
+            octreeLevel++;
+        } else if (octreeLevel > 0) {
+            // If octree level > 0 and level not increased
+            float parentCellSize = GetCellSize(octreeLevel - 1);
+            ivec3 parentId = octreeId / 2;
+
+            float parentValue = GetOctreeValueById(octreeLevel - 1, parentId);
+            float parentCellSigmaT = DensityToSigma(parentValue);
+            parentCellSigmaT = max(parentCellSigmaT, 0.001);
+
+            float parentMeanFreePath = 1.0 / parentCellSigmaT;
+            if (parentMeanFreePath > parentCellSize * increaseThreshold) {
+                octreeId = parentId;
+                octreeLevel--;
+                sigmaTCell = parentCellSigmaT;
             }
         }
 
-        float dist = -log(1.0 - rand()) / sigmaTCell;
+        float dist = -log(1.0 - RandomValue(rngState)) / sigmaTCell;
         float step = dist * factor;
 
-        ivec3 nextId;
-        float maxStep = rayCellExit(level, id, prevPos, ray.dirOS, nextId);
+        // Step not further than current cell
+        vec3 newId;
+        vec3 newPos;
+        float maxStep = RayOctreeT(octreeLevel, octreeId, prevSamplePos, ray.dirOS, newId, newPos);
 
         if (maxStep <= step) {
-            id = nextId;
-            t += maxStep + 1e-6;
-            if (invalidCell(level, id)) return hit;
+            // Change octree cell
+            octreeId = ivec3(newId);
+            t += maxStep;
+
+            if (IsInvalid(octreeLevel, octreeId)) {
+                hitInfo.material.color = vec3(i / 300.0);
+                return hitInfo;
+            }
         } else {
             t += step;
+
             vec3 samplePos = position + ray.dirOS * t;
-            if (!inVolume(samplePos)) return hit;
 
-            float density = sampleDensity(samplePos);
-            float sigma = densityToSigma(density);
+            if (!InVolumeBoundsOS(samplePos)) {
+                hitInfo.material.color = vec3(i / 300.0);
+                return hitInfo;
+            }
 
-            if (sigma / sigmaTCell > rand()) {
-                vec3 g = calculateGradient(samplePos);
-                hit.didHit = true;
-                hit.posOS = samplePos;
-                hit.gradient = g;
-                hit.normalOS = normalize(g + 1e-6);
-                hit.density = density;
-                hit.material = sampleMaterial(density);
-                return hit;
+            vec3 uv = GetVolumeCoords(samplePos);
+            float density = SampleDensity(uv);
+            float sigma = DensityToSigma(density);
+
+            float value01 = sigma / sigmaTCell;
+
+            if (value01 > RandomValue(rngState)) {
+                vec3 gradient;
+                vec3 normal;
+                SampleGradientAndNormal(uv, gradient, normal);
+
+                hitInfo.didHit = true;
+                hitInfo.hitPointOS = samplePos;
+                hitInfo.normalOS = normal;
+                hitInfo.gradient = gradient;
+                hitInfo.material = SampleMaterial(density, gradient);
+                return hitInfo;
             }
         }
     }
-    return hit;
+    hitInfo.debug = true;
+    return hitInfo;
 }
 
 const uint MaxBounces = 5u;
-vec3 trace(vec3 position, Ray ray) {
+vec3 Trace(vec3 position, Ray ray, inout uint rngState) {
     vec3 throughput = vec3(1.0);
+    vec3 incomingLight = vec3(0.0);
 
     for (uint i = 0u; i < MaxBounces; i++) {
-        Hit hit = deltaTrackOctree(position, ray);
+        HitInfo hit = DeltaTrackOctree(position, ray, rngState);
 
         if (!hit.didHit) {
             vec3 dirWS = normalize(mat3(model) * ray.dirOS);
-            return throughput * sampleEnvironment(dirWS, ray.type);
+            vec4 skyData = sampleEnvironment(dirWS, ray.type);
+            return throughput * skyData.rgb;
         }
 
-        float a = densityToSigma(hit.density);
-        float pBRDF = a * (1.0 - exp(-sd * length(hit.gradient)));
+        // Calculate surface/volume scattering probability
+        vec3 uv = GetVolumeCoords(hit.hitPointOS);
+        float density = SampleDensity(uv);
+        float sigma = DensityToSigma(density);
+        float a = sigma / _SigmaS;
 
-        vec3 f0Mat = mix(f0, hit.material.color, hit.material.metalness);
+        float pBRDF = a * (1 - exp(-sd * length(hit.gradient)));
+        vec2 random;
+        random.x = RandomValue(rngState);
+        random.y = RandomValue(rngState);
 
-        if (pBRDF > rand()) {
+        if (pBRDF > RandomValue(rngState)) {
             // Surface scattering
-            vec3 viewOS = normalize(-ray.dirOS);
-            if (dot(ray.dirOS, hit.normalOS) > 0.0) {   // back-facing: pass through
-                position = hit.posOS;
+            if (dot(ray.dirOS, hit.normalOS) > 0) {
+                position = hit.hitPointOS;
                 continue;
             }
+
             vec3 nextFactor;
-            vec3 nextDir = scatterSurface(viewOS, hit.normalOS, hit.material, f0Mat, nextFactor, ray.type);
+            vec3 nextDir;
+            if (RandomValue(rngState) < 2.0 / 3.0) {
+                // 2/3 - 1/3 diffuse-specular-split delivered good results
+                nextDir = SampleDiffuseMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
+                ray.type = 1;
+                nextFactor *= 3.0 / 2.0;
+            } else {
+                nextDir = SampleSpecularMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
+                ray.type = 2;
+                nextFactor *= 3.0;
+            }
+            position = hit.hitPointOS;
+            ray.originOS = hit.hitPointOS;
             ray.dirOS = normalize(nextDir);
             throughput *= nextFactor;
         } else {
             // Volumetric scattering
-            ray.dirOS = normalize(samplePhaseHG(ray.dirOS, gPhase, rand2()));
-            ray.type = RAY_DIFFUSE;
-            throughput *= sqrt(hit.material.color);   // reduce colour loss
+            vec3 nextDir = samplePhaseHG(ray.dirOS, gPhase, random);
+            vec3 H = normalize(-ray.dirOS + nextDir);
+
+            position = hit.hitPointOS;
+            ray.originOS = hit.hitPointOS;
+            ray.dirOS = normalize(nextDir);
+            ray.type = 1;
+            throughput *= pow(hit.material.color, vec3(0.5)); // pow for better look (reduce color loss)
         }
-        position = hit.posOS;
-        ray.originOS = hit.posOS;
 
         // Russian roulette
         if (i > 3u) {
             float pExtinct = clamp(1.0 - max(max(throughput.r, throughput.g), throughput.b), 0.0, 1.0);
-            // alternative: pExtinct = clamp(1.0 - luminance(throughput), 0.0, 1.0);
-            if (rand() < pExtinct) return vec3(0.0);
-            throughput /= (1.0 - pExtinct);
+
+            if (RandomValue(rngState) < pExtinct) {
+                return vec3(0.0);
+            } else {
+                throughput /= (1.0 - pExtinct);
+            }
         }
     }
+
     return vec3(0.0);
 }
 
@@ -339,25 +397,24 @@ void main() {
 
     vec2 uv = (vec2(texCoord) + 0.5) / vec2(outputTexSize);
 
-    vec3 color = vec3(0.0);
-    for (uint i = 0u; i < NumSamples; i++) {
+    vec2 pixelOffset = vec2(Halton(2, _FrameID) - 0.5, Halton(3, _FrameID) - 0.5) / vec2(numPixels);
 
-        vec2 halton = vec2(
-                float(bitfieldReverse(i)) * 2.3283064365386963e-10,
-                fract(float(i) * 0.6180339887)) - 0.5;   // low-discrepancy sub-pixel jitter
-        vec2 pixelOffset = halton / vec2(outputTexSize);
+    // Create seed for random number generator
+    uvec2 pixelCoord = uvec2(uv * vec2(texCoord));
+    uint pixelIndex = pixelCoord.y * numPixels.x + pixelCoord.x;
+    uint rngState = pixelIndex + uint(_FrameID) * 719393u;
 
-        rngState = texCoord.y * outputTexSize.x + texCoord.x + i * 719393u;
+    vec2 jitter = RandomPointInCircle(rngState) * divergeStrength;
+    Ray ray = GetRay(uv, invModel, pixelOffset, jitter);
 
-        Ray ray = makeRay(uv, pixelOffset, randomInCircle() * divergeStrength);
-
-        vec3 entry;
-        if (rayBounds(ray, entry))
-            color += trace(entry, ray);
-        else
-            color += sampleEnvironment(ray.dirWS, RAY_PRIMARY);
+    vec4 result;
+    vec3 hitPoint;
+    if (RayBoundingBoxOS(ray, hitPoint)) {
+        vec3 color = Trace(hitPoint, ray, rngState);
+        result = vec4(color, 1);
     }
-
-    color /= float(NumSamples);
-    imageStore(outImage, ivec2(texCoord), vec4(color, 1.0));
+    else {
+        result = SampleEnvironment(ray.dirWS, 0);
+    }
+    imageStore(outImage, ivec2(texCoord), result);
 }
