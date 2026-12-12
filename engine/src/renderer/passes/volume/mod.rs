@@ -20,6 +20,7 @@ mod geometry;
 mod ibl;
 mod marching_cubes;
 mod subsurfacescattering;
+mod raymarching;
 
 pub use self::geometry::GeometryPass;
 
