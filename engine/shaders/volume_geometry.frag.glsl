@@ -21,8 +21,6 @@ layout(constant_id = 0) const bool rayMarchNormals = true;
 layout (push_constant, std430) uniform Params {
     layout (offset = 96) mat4 invModel;
     vec3 f0;
-    float roughness;
-    float metalness;
     uint lod;
     float threshold;
     float width;
