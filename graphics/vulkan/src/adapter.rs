@@ -25,10 +25,12 @@ const MESH_SHADER_EXT_NAME: &str = "VK_EXT_mesh_shader";
 const SHADER_ATOMIC_FLOAT_EXT_NAME: &str = "VK_EXT_shader_atomic_float";
 const MAXIMAL_RECONVERGENCE_EXT_NAME: &str = "VK_KHR_shader_maximal_reconvergence";
 const UNIFIED_IMAGE_LAYOUTS_EXT_NAME: &str = "VK_KHR_unified_image_layouts";
+const FLOAT_CONTROLS_EXT_NAME: &str = "VK_KHR_shader_float_controls";
+const FLOAT_CONTROLS2_EXT_NAME: &str = "VK_KHR_shader_float_controls2";
 
 bitflags! {
   #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-  pub struct VkAdapterExtensionSupport: u32 {
+  pub struct VkAdapterExtensionSupport: u64 {
     const NONE                       = 0b0;
     const SWAPCHAIN                  = 0b1;
     const MEMORY_BUDGET              = 0b10;
@@ -42,7 +44,9 @@ bitflags! {
     const SHADER_ATOMIC_FLOAT        = 0b100000000000000;
     const MAXIMAL_RECONVERGENCE      = 0b1000000000000000;
     const UNIFIED_IMAGE_LAYOUTS      = 0b10000000000000000;
-    const BARYCENTRICS               = 0b1000000000000000000;
+    const FLOAT_CONTROLS             = 0b100000000000000000;
+    const FLOAT_CONTROLS2            = 0b1000000000000000000;
+    const BARYCENTRICS               = 0b10000000000000000000;
   }
 }
 
@@ -134,6 +138,7 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
                 SHADER_ATOMIC_FLOAT_EXT_NAME => VkAdapterExtensionSupport::SHADER_ATOMIC_FLOAT,
                 MAXIMAL_RECONVERGENCE_EXT_NAME => VkAdapterExtensionSupport::MAXIMAL_RECONVERGENCE,
                 UNIFIED_IMAGE_LAYOUTS_EXT_NAME => VkAdapterExtensionSupport::UNIFIED_IMAGE_LAYOUTS,
+                FLOAT_CONTROLS2_EXT_NAME => VkAdapterExtensionSupport::FLOAT_CONTROLS2,
                 _ => VkAdapterExtensionSupport::NONE,
             };
         }
@@ -295,6 +300,8 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
         let mut supported_features_shader_atomic_float =
             vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default();
         let mut supported_features_unified_layouts: vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR = Default::default();
+        let mut _supported_properties_float_controls: vk::PhysicalDeviceFloatControlsProperties = Default::default();
+        let mut supported_features_float_controls2: vk::PhysicalDeviceShaderFloatControls2Features = Default::default();
 
 
         supported_features_11.p_next = std::mem::replace(
@@ -418,6 +425,24 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
             );
         }
 
+        if extensions.intersects(VkAdapterExtensionSupport::FLOAT_CONTROLS) {
+            _supported_properties_float_controls.p_next = std::mem::replace(
+                &mut supported_features.p_next,
+                &mut _supported_properties_float_controls
+                    as *mut vk::PhysicalDeviceFloatControlsProperties
+                    as *mut c_void,
+            );
+        }
+
+        if extensions.intersects(VkAdapterExtensionSupport::FLOAT_CONTROLS2) {
+            supported_features_float_controls2.p_next = std::mem::replace(
+                &mut supported_features.p_next,
+                &mut supported_features_float_controls2
+                    as *mut vk::PhysicalDeviceShaderFloatControls2Features
+                    as *mut c_void,
+            );
+        }
+
         unsafe {
             self.instance
                 .get_physical_device_features2(self.physical_device, &mut supported_features);
@@ -488,6 +513,10 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
             vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default();
         let mut _features_unified_layouts =
             vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR::default();
+        let mut _properties_float_controls =
+            vk::PhysicalDeviceFloatControlsProperties::default();
+        let mut _features_float_controls2 =
+            vk::PhysicalDeviceShaderFloatControls2Features::default();
         let mut enabled_extensions: Vec<&str> = vec![SWAPCHAIN_EXT_NAME];
 
         enabled_features
@@ -692,6 +721,20 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
             features_mesh_shader.p_next = std::mem::replace(
                 &mut enabled_features.p_next,
                 &mut features_mesh_shader as *mut vk::PhysicalDeviceMeshShaderFeaturesEXT
+                    as *mut c_void,
+            );
+        }
+
+        if extensions.intersects(VkAdapterExtensionSupport::FLOAT_CONTROLS) {
+            enabled_extensions.push(FLOAT_CONTROLS_EXT_NAME);
+        }
+
+        if extensions.intersects(VkAdapterExtensionSupport::FLOAT_CONTROLS2) && supported_features_float_controls2.shader_float_controls2 == vk::TRUE {
+            enabled_extensions.push(FLOAT_CONTROLS2_EXT_NAME);
+            _features_float_controls2.shader_float_controls2 = vk::TRUE;
+            _features_float_controls2.p_next = std::mem::replace(
+                &mut enabled_features.p_next,
+                &mut _features_float_controls2 as *mut vk::PhysicalDeviceShaderFloatControls2Features
                     as *mut c_void,
             );
         }
