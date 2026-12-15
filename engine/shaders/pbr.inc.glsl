@@ -71,10 +71,21 @@ float geometrySmithBasic(float nDotV, float nDotL, float roughness) {
   return ggx1 * ggx2;
 }
 
-vec3 fresnelSchlick(float cosTheta, vec3 f0) {
-  return f0 + (1.0 - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+float fresnelSchlick90(float cosTheta, float f90, float f0) {
+    return f0 + (f90 - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
 }
 
+float fresnelSchlick(float cosTheta, float f0) {
+    return fresnelSchlick90(cosTheta, 1.0, f0);
+}
+
+vec3 fresnelSchlick90(float cosTheta, vec3 f90, vec3 f0) {
+    return f0 + (f90 - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+vec3 fresnelSchlick(float cosTheta, vec3 f0) {
+  return fresnelSchlick90(cosTheta, vec3(1.0), f0);
+}
 
 // https://gpuopen.com/download/Bounded_VNDF_Sampling_for_Smith-GGX_Reflections.pdf
 vec3 sampleGGXReflection(vec3 viewDir, float roughness, vec2 rand) {
