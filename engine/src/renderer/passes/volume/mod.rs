@@ -389,12 +389,28 @@ impl RenderPath for VolumeRenderer {
 
     fn recreate_swapchain(
         &mut self,
+        context: &mut GraphicsContext,
         new_swapchain: &mut Swapchain,
         resources: &mut RendererResources,
     ) {
+        let mut init_cmd_buffer = context.get_command_buffer(QueueType::Graphics);
         let resolution = Vec2UI::new(new_swapchain.width(), new_swapchain.height());
         SSSPass::create_textures(resources, resolution);
         GeometryPass::create_textures(resources, resolution);
         SsaoPass::create_textures(resources, resolution);
+
+        init_cmd_buffer.flush_barriers();
+        self.device.flush();
+
+        self.device.submit(QueueType::Graphics, init_cmd_buffer.finish());
+        let c_device = self.device.clone();
+        let task_pool = bevy_tasks::ComputeTaskPool::get();
+        task_pool
+            .spawn(async move {
+                crate::autoreleasepool(|| {
+                    c_device.flush();
+                })
+            })
+            .detach();
     }
 }

@@ -288,7 +288,7 @@ impl Renderer {
                 let mut swapchain_guard = self.swapchain.lock().unwrap();
                 swapchain_guard.recreate();
                 self.render_path
-                    .recreate_swapchain(&mut swapchain_guard, &mut self.resources);
+                    .recreate_swapchain(&mut self.context, &mut swapchain_guard, &mut self.resources);
             }
         }
 

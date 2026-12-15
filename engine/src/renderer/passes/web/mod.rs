@@ -29,6 +29,7 @@ struct CameraBuffer {
 }
 
 pub struct WebRenderer {
+    device: Arc<Device>,
     geometry: GeometryPass,
 }
 
@@ -59,6 +60,7 @@ impl WebRenderer {
             .detach();
 
         Self {
+            device: device.clone(),
             geometry: geometry_pass,
         }
     }
@@ -143,6 +145,7 @@ impl RenderPath for WebRenderer {
 
     fn recreate_swapchain(
         &mut self,
+        _context: &mut GraphicsContext,
         new_swapchain: &mut Swapchain,
         resources: &mut RendererResources,
     ) {
