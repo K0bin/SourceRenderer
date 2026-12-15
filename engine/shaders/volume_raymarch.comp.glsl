@@ -40,7 +40,7 @@ struct Ray {
     vec3 originOS;
     vec3 dirOS;
     vec3 dirWS;
-    int type;
+    uint type;
 };
 
 struct RayTracingMaterial {
@@ -65,6 +65,10 @@ const vec3 BoxMin = vec3(-0.5, -0.5, -0.5);
 const vec3 BoxMax = vec3(0.5, 0.5, 0.5);
 const float SmallOffset = 0.000;
 
+const uint RayTypeDirect = 0u;
+const uint RayTypeDiffuse = 1u;
+const uint RayTypeSpecular = 2u;
+
 bool inVolumeBoundsModelSpace(vec3 positionModelSpace) {
     return positionModelSpace.x > BoxMin.x && positionModelSpace.y > BoxMin.y && positionModelSpace.z > BoxMin.z
     && positionModelSpace.x < BoxMax.x && positionModelSpace.y < BoxMax.y && positionModelSpace.z < BoxMax.z;
@@ -87,7 +91,7 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset) {
     ray.originOS = (worldToObjectMat * vec4(originWS, 1)).xyz;
     ray.dirOS = normalize(mat3(worldToObjectMat) * dirWS);
     ray.dirWS = dirWS;
-    ray.type = 0;
+    ray.type = RayTypeDirect;
     return ray;
 }
 
@@ -106,7 +110,7 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset, vec2 jitter)
     ray.originOS = (worldToObjectMat * vec4(originWS, 1)).xyz;
     ray.dirOS = normalize(mat3(worldToObjectMat) * dirWS);
     ray.dirWS = dirWS;
-    ray.type = 0;
+    ray.type = RayTypeDirect;
     return ray;
 }
 
@@ -114,7 +118,7 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat) {
     return makeRay(screenUV, worldToObjectMat, vec2(0, 0));
 }
 
-bool RayBoundingBoxModelSpace(Ray ray, out vec3 hitPoint) {
+bool rayBoundingBoxModelSpace(Ray ray, out vec3 hitPoint) {
     // Return hit when ray origin is in bounds
     if (inVolumeBoundsModelSpace(ray.originOS)) {
         hitPoint = ray.originOS;
@@ -370,18 +374,18 @@ mat3 angleAxis3x3(float angle, vec3 axis) {
     ));
 }
 
-vec4 sampleEnvironment(vec3 dirWS, int rayType) {
+vec4 sampleEnvironment(vec3 dirWS, uint rayType) {
     vec4 skyData;
-    if (rayType == 0) {
+    if (rayType == RayTypeDirect) {
         // From camera
         skyData = textureLod(samplerCube(envMapSpecular, samplerLinear), dirWS, 0.0);
 
         // Clamp to prevent fireflys when a ray randomly passes through the volume
         skyData = clamp(skyData, 0.0, 2.0);
-    } else if (rayType == 1) {
+    } else if (rayType == RayTypeDirect) {
         // Diffuse bounce
         skyData = textureLod(samplerCube(envMapDiffuse, samplerLinear), dirWS, 0.0);
-    } else if (rayType == 2) {
+    } else if (rayType == RayTypeSpecular) {
         // Specular bounce
         skyData = textureLod(samplerCube(envMapSpecular, samplerLinear), dirWS, 0.0);
     }
@@ -529,11 +533,11 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
                 // 2/3 - 1/3 diffuse-specular-split delivered good results
 
                 nextDir = sampleDiffuseMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
-                ray.type = 1;
+                ray.type = RayTypeDiffuse;
                 nextFactor *= 3.0 / 2.0;
             } else {
                 nextDir = sampleSpecularMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
-                ray.type = 2;
+                ray.type = RayTypeSpecular;
                 nextFactor *= 3.0;
             }
             position = hit.hitPointOS;
@@ -548,7 +552,7 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
             position = hit.hitPointOS;
             ray.originOS = hit.hitPointOS;
             ray.dirOS = normalize(nextDir);
-            ray.type = 1;
+            ray.type = RayTypeDiffuse;
             throughput *= pow(hit.material.color, vec3(0.5)); // pow for better look (reduce color loss)
         }
 
@@ -589,11 +593,11 @@ void main() {
 
     vec4 result;
     vec3 hitPoint;
-    if (RayBoundingBoxModelSpace(ray, hitPoint)) {
+    if (rayBoundingBoxModelSpace(ray, hitPoint)) {
         vec3 color = trace(hitPoint, ray, rngState);
         result = vec4(color, 1);
     } else {
-        result = sampleEnvironment(ray.dirWS, 0);
+        result = sampleEnvironment(ray.dirWS, RayTypeDirect);
     }
 
     imageStore(outImage, ivec2(texCoord), result);
