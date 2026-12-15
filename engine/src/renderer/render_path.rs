@@ -54,6 +54,7 @@ pub trait RenderPath: Any + GPUMaybeSend {
 
     fn recreate_swapchain(
         &mut self,
+        context: &mut GraphicsContext,
         new_swapchain: &mut Swapchain,
         resources: &mut RendererResources,
     );
@@ -101,6 +102,7 @@ impl RenderPath for NoOpRenderPath {
 
     fn recreate_swapchain(
         &mut self,
+        _context: &mut GraphicsContext,
         _new_swapchain: &mut Swapchain,
         _resources: &mut RendererResources,
     ) {
