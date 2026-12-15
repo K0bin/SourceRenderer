@@ -36,12 +36,6 @@ layout (set = DESCRIPTOR_SET_FREQUENT, binding = 6, rgba32f) uniform writeonly i
 layout (set = DESCRIPTOR_SET_FREQUENT, binding = 7) uniform texture3D densityMapMax;
 layout (set = DESCRIPTOR_SET_FREQUENT, binding = 8) uniform texture3D densityMapMin;
 
-// HLSL _ViewParams / _VolumeTexelSize, derived from the camera and the density texture.
-// y is negative because the compute grid has its origin at the top (Unity's screen UV starts at the bottom);
-// same convention as volume_geometry.frag.glsl (viewY = -ndc.y / proj[1][1]).
-#define _ViewParams vec3(2.0 / camera.proj[0][0], -2.0 / camera.proj[1][1], 1.0)
-#define _VolumeTexelSize (1.0 / vec3(textureSize(sampler3D(densityMap, samplerNearest), 0)))
-
 struct Ray {
     vec3 originOS;
     vec3 dirOS;
@@ -82,7 +76,8 @@ vec3 voxelPosToUVW(vec3 positionModelSpace) {
 }
 
 Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset) {
-    vec3 viewPointLocal = vec3(screenUV - 0.5 + pixelOffset, 1) * _ViewParams;
+    vec3 viewParams = vec3(2.0 / camera.proj[0][0], -2.0 / camera.proj[1][1], 1.0);
+    vec3 viewPointLocal = vec3(screenUV - 0.5 + pixelOffset, 1) * viewParams;
     vec3 viewPoint = (camera.invView * vec4(viewPointLocal, 1)).xyz;
 
     vec3 originWS = camera.position.xyz;
@@ -97,7 +92,8 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset) {
 }
 
 Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset, vec2 jitter) {
-    vec3 viewPointLocal = vec3(screenUV - 0.5 + pixelOffset, 1) * _ViewParams;
+    vec3 viewParams = vec3(2.0 / camera.proj[0][0], -2.0 / camera.proj[1][1], 1.0);
+    vec3 viewPointLocal = vec3(screenUV - 0.5 + pixelOffset, 1) * viewParams;
     vec3 viewPoint = (camera.invView * vec4(viewPointLocal, 1.0)).xyz;
 
     // Jitter ray origin
@@ -223,7 +219,7 @@ bool isInvalid(ivec3 octreeVoxelPos, uint level, uvec3 densityMapSize) {
 }
 
 // parentLevel is the coarser level, the child is on parentLevel - 1.
-ivec3 GetChildOctreePos(uint parentLevel, ivec3 parentVoxelPos, vec3 uv, uvec3 densityMapSize) {
+ivec3 octreeVoxelPosInChild(uint parentLevel, ivec3 parentVoxelPos, vec3 uv, uvec3 densityMapSize) {
     // Calculate the inner borders between the 8 child cells
     uvec3 dim = mipSize(densityMapSize, parentLevel);
     vec3 innerBorder01 = ((vec3(parentVoxelPos) + vec3(0.5, 0.5, 0.5)) / dim);
@@ -270,7 +266,6 @@ float rayOctreeT(uint level, ivec3 currentPos, vec3 position, vec3 dirOS, uvec3 
     return t.x;
 }
 
-// ------------------------------------------------------------------ PhaseFunction.hlsl
 // Samples the Henyey-Greenstein phase function and returns a outgoing direction.
 // direction: the ingoing direction.
 // g: the scattering coefficient g in range [-1, 1].
@@ -291,7 +286,6 @@ vec3 samplePhaseHG(vec3 direction, float g, vec2 random) {
     return getNormalMat(direction) * vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
 }
 
-// ------------------------------------------------------------------ PBR.hlsl (fresnelSchlick, D_GGX, G_Smith come from pbr.inc.glsl)
 float disneyDiffuseFactor(float NoV, float NoL, float VoH, float roughness) {
     float alpha = roughness * roughness;
     float FD90 = 0.5 + 2.0 * alpha * VoH * VoH;
@@ -300,7 +294,7 @@ float disneyDiffuseFactor(float NoV, float NoL, float VoH, float roughness) {
     return F_in * F_out;
 }
 
-vec3 SampleSpecularMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial mat, in vec2 random, out vec3 nextFactor) {
+vec3 sampleSpecularMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial mat, in vec2 random, out vec3 nextFactor) {
     // important sample GGX
     // pdf = D * cos(theta) * sin(theta)
     vec3 localH = sampleDirGGX(random, mat.roughness);   // pbr.inc.glsl, same maths as the HLSL
@@ -330,7 +324,7 @@ vec3 SampleSpecularMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial ma
     return L;
 }
 
-vec3 SampleDiffuseMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial mat, in vec2 random, out vec3 nextFactor) {
+vec3 sampleDiffuseMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial mat, in vec2 random, out vec3 nextFactor) {
     // important sampling diffuse
     // pdf = cos(theta) * sin(theta) / PI
     // sampled indirect diffuse direction in normal space (pbr.inc.glsl; HLSL: theta from random.y, phi from random.x)
@@ -360,8 +354,7 @@ vec3 SampleDiffuseMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial mat
     return L;
 }
 
-// ------------------------------------------------------------------ Environment.hlsl
-mat3 AngleAxis3x3(float angle, vec3 axis) {
+mat3 angleAxis3x3(float angle, vec3 axis) {
     float c = cos(angle);
     float s = sin(angle);
 
@@ -370,7 +363,6 @@ mat3 AngleAxis3x3(float angle, vec3 axis) {
     float y = axis.y;
     float z = axis.z;
 
-    // HLSL float3x3 lists rows, GLSL mat3 lists columns, hence the transpose
     return transpose(mat3(
             t * x * x + c, t * x * y - s * z, t * x * z + s * y,
             t * x * y + s * z, t * y * y + c, t * y * z - s * x,
@@ -378,7 +370,7 @@ mat3 AngleAxis3x3(float angle, vec3 axis) {
     ));
 }
 
-vec4 SampleEnvironment(vec3 dirWS, int rayType) {
+vec4 sampleEnvironment(vec3 dirWS, int rayType) {
     vec4 skyData;
     if (rayType == 0) {
         // From camera
@@ -397,7 +389,6 @@ vec4 SampleEnvironment(vec3 dirWS, int rayType) {
     return skyData;
 }
 
-// ------------------------------------------------------------------ CinematicRendering.hlsl
 const uint MaxSteps = 300u;
 HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint densityMapMips, inout uint rngState) {
     HitInfo hitInfo = HitInfo(false, 0.0, vec3(0.0), vec3(0.0), vec3(0.0), RayTracingMaterial(vec3(0.0), 0.0, 0.0, 0.0, 0.0), false);
@@ -427,7 +418,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
         float cellSize = 1.0 / float(mipSize(densityMapSize, octreeLevel));
 
         if (octreeLevel > 0u && meanFreePath < cellSize * increaseThreshold) {
-            octreeVoxelPos = GetChildOctreePos(octreeLevel, octreeVoxelPos, prevUV, densityMapSize);
+            octreeVoxelPos = octreeVoxelPosInChild(octreeLevel, octreeVoxelPos, prevUV, densityMapSize);
             octreeLevel--;
         } else if (octreeLevel < octreeLevels - 1u) {
             // If octree level < octreeLevels - 1 and level not reduced
@@ -509,7 +500,7 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
 
         if (!hit.didHit) {
             vec3 dirWS = normalize(mat3(model) * ray.dirOS);
-            vec4 skyData = SampleEnvironment(dirWS, ray.type);
+            vec4 skyData = sampleEnvironment(dirWS, ray.type);
 
             incomingLight = throughput * skyData.rgb;
             continue;
@@ -537,11 +528,11 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
             if (rand(rngState) < 2.0 / 3.0) {
                 // 2/3 - 1/3 diffuse-specular-split delivered good results
 
-                nextDir = SampleDiffuseMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
+                nextDir = sampleDiffuseMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
                 ray.type = 1;
                 nextFactor *= 3.0 / 2.0;
             } else {
-                nextDir = SampleSpecularMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
+                nextDir = sampleSpecularMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
                 ray.type = 2;
                 nextFactor *= 3.0;
             }
@@ -602,7 +593,7 @@ void main() {
         vec3 color = trace(hitPoint, ray, rngState);
         result = vec4(color, 1);
     } else {
-        result = SampleEnvironment(ray.dirWS, 0);
+        result = sampleEnvironment(ray.dirWS, 0);
     }
 
     imageStore(outImage, ivec2(texCoord), result);
