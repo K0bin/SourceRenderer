@@ -400,7 +400,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
     // Initialize octree variables
     uint octreeLevel = octreeLevels - 1u;
 
-    uvec3 dim = max(uvec3(1u), densityMapSize >> octreeLevel);
+    uvec3 dim = mipSize(densityMapSize, octreeLevel + 1u);
     ivec3 octreeVoxelPos = ivec3(uv * dim);
 
     float t = 0.0;
@@ -415,7 +415,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
         float sigmaTCell = densityToSigma(octreeValue);
 
         float meanFreePath = 1.0 / sigmaTCell;
-        float cellSize = 1.0 / float(mipSize(densityMapSize, octreeLevel));
+        float cellSize = 1.0 / float(maxComponent(mipSize(densityMapSize, octreeLevel + 1u)));
 
         if (octreeLevel > 0u && meanFreePath < cellSize * increaseThreshold) {
             octreeVoxelPos = octreeVoxelPosInChild(octreeLevel, octreeVoxelPos, prevUV, densityMapSize);
