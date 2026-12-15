@@ -3,6 +3,68 @@
 
 #include "consts.inc.glsl"
 
+float inverseLerp(float a, float b, float v) {
+    return clamp((v - a) / (b - a), 0.0, 1.0);
+}
+vec3 inverseLerp(vec3 a, vec3 b, vec3 v) {
+    return clamp((v - a) / (b - a), 0.0, 1.0);
+}
+
+float maxComponent(vec3 v) {
+    return max(max(v.x, v.y), v.z);
+}
+
+float minComponent(vec3 v) {
+    return min(min(v.x, v.y), v.z);
+}
+
+int maxComponent(ivec3 v) {
+    return max(max(v.x, v.y), v.z);
+}
+
+int minComponent(ivec3 v) {
+    return min(min(v.x, v.y), v.z);
+}
+
+uint maxComponent(uvec3 v) {
+    return max(max(v.x, v.y), v.z);
+}
+
+uint minComponent(uvec3 v) {
+    return min(min(v.x, v.y), v.z);
+}
+
+
+uint nextRandom(inout uint state) {
+    state = state * 747796405u + 2891336453u;
+    uint result = ((state >> ((state >> 28) + 4u)) ^ state) * 277803737u;
+    result = (result >> 22) ^ result;
+    return result;
+}
+
+// Returns a random value in range [0, 1)
+float rand(inout uint state) {
+    return float(nextRandom(state)) / 4294967296.0; // 2^32
+}
+
+vec2 randomPointInCircle(inout uint rngState) {
+    float angle = 2.0 * PI * rand(rngState);
+    vec2 pointInCircle = vec2(cos(angle), sin(angle));
+    return pointInCircle * sqrt(rand(rngState));
+}
+
+float halton(uint base, uint index) {
+    float result = 0;
+    float digitWeight = 1;
+    while (index > 0u) {
+        digitWeight = digitWeight / float(base);
+        uint nominator = index % base;
+        result += float(nominator) * digitWeight;
+        index = index / base;
+    }
+    return result;
+}
+
 float linearizeDepth(float d, float zNear, float zFar) {
   //equivalent to: return 2.0 * zFar * zNear / (zNear + zFar - (2.0 * d - 1.0) * (zFar - zNear));
   return zNear * zFar / (zFar + d * (zNear - zFar));
