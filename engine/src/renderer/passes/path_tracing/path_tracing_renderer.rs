@@ -417,6 +417,7 @@ impl RenderPath for PathTracingRenderer {
 
     fn recreate_swapchain(
         &mut self,
+        _context: &mut GraphicsContext,
         _new_swapchain: &mut Swapchain,
         _resources: &mut RendererResources,
     ) {
