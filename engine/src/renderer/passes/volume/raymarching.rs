@@ -383,13 +383,7 @@ impl RaymarchingPass {
 
         let output_info = output_uav.texture().info();
 
-        let mut model_matrix = drawable.transform.into();
-        model_matrix *= Matrix4::from_scale(Vec3::new(
-            (volume_texture_info.width as f32) / (volume_texture_lod_extents.x as f32),
-            (volume_texture_info.height as f32) / (volume_texture_lod_extents.y as f32),
-            (volume_texture_info.depth as f32) / (volume_texture_lod_extents.z as f32),
-        ));
-
+        let model_matrix = drawable.transform.into();
         cmd_buffer.set_push_constant_data(&[RayMarchParams {
             model: model_matrix,
             inv_model: model_matrix.inverse(),
