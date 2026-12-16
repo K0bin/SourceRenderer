@@ -180,7 +180,7 @@ float computeEnvMapLod(float pdf, uint texLength, uint samples)
     // We achieved good results by using the original formulation from Krivanek & Colbert adapted to cubemaps
 
     // https://cgg.mff.cuni.cz/~jaroslav/papers/2007-sketch-fis/Final_sap_0073.pdf
-    return 0.5 * log2(6.0 * float(texLength) * float(texLength) / (float(samples) * pdf));
+    return 0.5 * log2(6.0 * float(texLength) * float(texLength) / (4.0 * PI * float(samples) * pdf));
 }
 
 #endif

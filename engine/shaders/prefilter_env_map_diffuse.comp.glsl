@@ -44,7 +44,7 @@ void main(void) {
 		vec3 hemisphereDir = sampleDirCosine(samplePos);
 		vec3 worldSpaceDir = normalMat * hemisphereDir;
 
-        float lod = computeEnvMapLod(sqrt(1.0 - samplePos.y) / PI, srcTexSize.x, NumSamples);
+        float lod = computeEnvMapLod(sqrt(1.0 - samplePos.x) / PI, srcTexSize.x, NumSamples);
 		irradiance += textureLod(samplerCube(envMap, samplerLinear), worldSpaceDir, lod).rgb;
 	}
     irradiance /= NumSamples;
