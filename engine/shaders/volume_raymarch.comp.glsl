@@ -198,8 +198,6 @@ void sampleGradientAndNormal(vec3 uv, uvec3 densityMapSize, out vec3 gradient, o
 
 float densityToSigma(float density) {
     float alpha = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(density, 0.5), 0.0).a;
-    //float alpha = density;
-    //alpha = max((density - threshold), 0.0) / (1.0 - threshold);
     return max(alpha * sigmaScale, 0.0000001);
 }
 
@@ -228,19 +226,13 @@ bool isInvalid(ivec3 octreeVoxelPos, uint octreeLevel, uvec3 densityMapSize) {
     return any(greaterThanEqual(octreeVoxelPos, dim)) || any(lessThan(octreeVoxelPos, ivec3(0)));
 }
 
-// parentLevel is the coarser level, the child is on parentLevel - 1.
 ivec3 octreeVoxelPosInChild(uint parentOctreeLevel, ivec3 parentVoxelPos, vec3 uv, uvec3 densityMapSize) {
     uvec3 parentDim = mipSize(densityMapSize, parentOctreeLevel + 1u);
     uvec3 childDim = mipSize(densityMapSize, parentOctreeLevel);
-    vec3 innerBorder01 = ((vec3(parentVoxelPos) + vec3(0.5, 0.5, 0.5)) / vec3(parentDim));
 
-    ivec3 offset = ivec3(0);
-    offset.x = (uv.x > innerBorder01.x) ? 1 : 0;
-    offset.y = (uv.y > innerBorder01.y) ? 1 : 0;
-    offset.z = (uv.z > innerBorder01.z) ? 1 : 0;
-
-    ivec3 scale = ivec3(childDim / parentDim);
-    return parentVoxelPos * scale + offset * (scale - 1);
+    ivec3 childMin = parentVoxelPos * 2;
+    ivec3 childMax = min(childMin + 1 + max(ivec3(0), parentVoxelPos - ivec3(parentDim) + 2), ivec3(childDim) - 1);
+    return clamp(ivec3(uv * vec3(childDim)), childMin, childMax);
 }
 
 float rayOctreeT(uint level, ivec3 currentPos, vec3 position, vec3 directionVolumeSpace, uvec3 densityMapSize, out ivec3 newVoxelPos) {
@@ -249,26 +241,21 @@ float rayOctreeT(uint level, ivec3 currentPos, vec3 position, vec3 directionVolu
     // Get the number of cells in the current octree level
     uvec3 dim = mipSize(densityMapSize, level + 1u);
 
-    // Get cell min and max in OS from the cell id [0, dim] => [-0.5, 0.5]
-    vec3 cellMinOS = BoxMin + (vec3(currentPos) / vec3(dim));
-    vec3 cellMaxOS = BoxMin + ((vec3(currentPos) + vec3(1, 1, 1)) / vec3(dim));
-
-    vec3 cellBorder = vec3(0.0);
-    cellBorder.x = (directionVolumeSpace.x > 0) ? cellMaxOS.x : cellMinOS.x;
-    cellBorder.y = (directionVolumeSpace.y > 0) ? cellMaxOS.y : cellMinOS.y;
-    cellBorder.z = (directionVolumeSpace.z > 0) ? cellMaxOS.z : cellMinOS.z;
+    vec3 cellMinOS = BoxMin + vec3(currentPos) / vec3(dim);
+    vec3 cellMaxOS = BoxMin + (vec3(currentPos) + vec3(1.0)) / dim;
 
     vec3 invDir = 1.0 / directionVolumeSpace;
-    vec3 t = (cellBorder - position) * invDir;
+    vec3 tMin = (cellMinOS - position) * invDir;
+    vec3 tMax = (cellMaxOS - position) * invDir;
+    vec3 t = max(max(tMin, tMax), vec3(0.0));
 
-    // TODO control if t is positive
-    if (t.x < t.y && t.x < t.z) {
+    if (t.x <= t.y && t.x <= t.z) {
         newVoxelPos = currentPos + int(sign(directionVolumeSpace.x)) * ivec3(1, 0, 0);
         return t.x;
-    } else if (t.y < t.x && t.y < t.z) {
+    } else if (t.y <= t.x && t.y <= t.z) {
         newVoxelPos = currentPos + int(sign(directionVolumeSpace.y)) * ivec3(0, 1, 0);
         return t.y;
-    } else if (t.z < t.y && t.z < t.x) {
+    } else if (t.z <= t.y && t.z <= t.x) {
         newVoxelPos = currentPos + int(sign(directionVolumeSpace.z)) * ivec3(0, 0, 1);
         return t.z;
     }
@@ -384,9 +371,6 @@ vec4 sampleEnvironment(vec3 directionWorldSpace, uint rayType) {
     if (rayType == RayTypeDirect) {
         // From camera
         skyData = textureLod(samplerCube(envMapSpecular, envMapSampler), directionWorldSpace, 0.0);
-
-        // Clamp to prevent fireflys when a ray randomly passes through the volume
-        skyData = clamp(skyData, 0.0, 2.0);
     } else if (rayType == RayTypeDiffuse) {
         // Diffuse bounce
         skyData = textureLod(samplerCube(envMapDiffuse, envMapSampler), directionWorldSpace, 0.0);
@@ -413,6 +397,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
 
     float t = 0.0;
     vec3 modelScaleWorldSpace = vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
+    vec3 volumeSizeWorldSpace = modelScaleWorldSpace * vec3(densityMapSize);
     vec3 directionWorldSpace = mat3(model) * (ray.directionVolumeSpace * vec3(densityMapSize));
     float factor = 1.0 / length(directionWorldSpace);
 
@@ -420,11 +405,12 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
         vec3 prevSamplePos = position + ray.directionVolumeSpace * t;
         vec3 prevUV = volumePosToUVW(prevSamplePos);
 
-        float octreeValue = texelFetch(sampler3D(densityMapMax, samplerNearest), octreeVoxelPos, int(octreeLevel)).x;
+        ivec3 clampedVoxelPos = clamp(octreeVoxelPos, ivec3(0), ivec3(dim) - ivec3(1));
+        float octreeValue = texelFetch(sampler3D(densityMapMax, samplerNearest), clampedVoxelPos, int(octreeLevel)).x;
         float sigmaTCell = densityToSigma(octreeValue);
 
         float meanFreePath = 1.0 / sigmaTCell;
-        vec3 cellSizeWorldSpace = (1.0 / vec3(mipSize(densityMapSize, octreeLevel + 1u))) * modelScaleWorldSpace;
+        vec3 cellSizeWorldSpace = volumeSizeWorldSpace / vec3(mipSize(densityMapSize, octreeLevel + 1u));
 
         if (octreeLevel > 0u && any(lessThan(vec3(meanFreePath), cellSizeWorldSpace * increaseThreshold))) {
             octreeVoxelPos = octreeVoxelPosInChild(octreeLevel, octreeVoxelPos, prevUV, densityMapSize);
@@ -432,19 +418,22 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
         } else if (octreeLevel < octreeLevels - 1u) {
             // If octree level < octreeLevels - 1 and level not reduced
             uvec3 parentDim = mipSize(densityMapSize, octreeLevel + 2u);
-            vec3 parentcellSizeWorldSpace = (1.0 / vec3(parentDim)) * modelScaleWorldSpace;
-            ivec3 parentVoxelPos = min(octreeVoxelPos / 2, ivec3(parentDim) - 1);
+            vec3 parentCellSizeWorldSpace = volumeSizeWorldSpace / vec3(parentDim);
+            ivec3 parentVoxelPos = ivec3(prevUV * parentDim);
 
-            float parentValue = texelFetch(sampler3D(densityMapMax, samplerNearest), parentVoxelPos, int(octreeLevel + 1u)).x;
+            ivec3 clampedParentVoxelPos = clamp(parentVoxelPos, ivec3(0), ivec3(parentDim) - ivec3(1));
+            float parentValue = texelFetch(sampler3D(densityMapMax, samplerNearest), clampedParentVoxelPos, int(octreeLevel + 1u)).x;
             float parentCellSigmaT = densityToSigma(parentValue);
 
             float parentMeanFreePath = 1.0 / parentCellSigmaT;
-            if (all(greaterThan(vec3(parentMeanFreePath), parentcellSizeWorldSpace * increaseThreshold))) {
+            if (all(greaterThan(vec3(parentMeanFreePath), parentCellSizeWorldSpace * increaseThreshold))) {
                 octreeVoxelPos = parentVoxelPos;
                 octreeLevel++;
                 sigmaTCell = parentCellSigmaT;
             }
         }
+
+        dim = mipSize(densityMapSize, octreeLevel + 1u);
 
         float dist = -log(1.0 - rand(rngState)) / sigmaTCell;
         float step = dist * factor;
@@ -459,7 +448,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
             t += maxStep;
 
             if (isInvalid(octreeVoxelPos, octreeLevel, densityMapSize)) {
-                hitInfo.material.color = vec3(i / 300.0);
+                hitInfo.material.color = vec3(i / float(MaxSteps));
                 return hitInfo;
             }
         } else {
@@ -468,20 +457,20 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
             vec3 samplePos = position + ray.directionVolumeSpace * t;
 
             if (!inVolumeBoundsVolumeSpace(samplePos)) {
-                hitInfo.material.color = vec3(i / 300.0);
+                hitInfo.material.color = vec3(i / float(MaxSteps));
                 return hitInfo;
             }
 
-            vec3 uv = volumePosToUVW(samplePos);
-            float density = textureLod(sampler3D(densityMap, samplerLinear), uv, 0).x;
+            vec3 sampleUV = volumePosToUVW(samplePos);
+            float density = textureLod(sampler3D(densityMap, samplerLinear), sampleUV, 0.0).x;
             float sigma = densityToSigma(density);
 
             float value01 = sigma / sigmaTCell;
 
-            if (value01 > rand(rngState) && value01 < 0.999 && density >= threshold) {
+            if (value01 > rand(rngState) && density >= threshold) {
                 vec3 gradient;
                 vec3 normal;
-                sampleGradientAndNormal(uv, densityMapSize, gradient, normal);
+                sampleGradientAndNormal(sampleUV, densityMapSize, gradient, normal);
 
                 hitInfo.didHit = true;
                 hitInfo.hitPointVolumeSpace = samplePos;
@@ -596,20 +585,22 @@ void main() {
 
     uvec3 densityMapSize = textureSize(sampler3D(densityMap, samplerNearest), 0);
     vec2 jitter = randomPointInCircle(rngState) * divergeStrength;
-    // idk why 2.0 / densityMapSize, it was twice as large as the rasterized one
-    Ray ray = makeRay(uv, translationMat(vec3(-0.5)) * scalingMat(vec3(2.0) / vec3(densityMapSize)) * invModel, pixelOffset, jitter);
+    Ray ray = makeRay(uv, translationMat(vec3(-0.5)) * scalingMat(vec3(1.0) / vec3(densityMapSize)) * invModel, pixelOffset, jitter);
 
     vec4 result;
     vec3 hitPoint;
+    float accumulationFactor;
     if (rayIntersectsBoundingBoxVolumeSpace(ray, hitPoint)) {
         vec3 color = trace(hitPoint, ray, rngState);
         result = vec4(color, 1);
+        accumulationFactor = 0.01;
     } else {
         result = sampleEnvironment(ray.directionWorldSpace, RayTypeDirect);
+        accumulationFactor = 0.1;
     }
 
     vec4 historyColor = textureLod(sampler2D(history, samplerLinear), uv, 0);
-    result = mix(historyColor, result, 0.01);
+    result = mix(historyColor, result, accumulationFactor);
 
     imageStore(outImage, ivec2(texCoord), result);
 }
