@@ -414,6 +414,7 @@ impl RenderPath for VolumeRenderer {
         SSSPass::create_textures(resources, resolution);
         GeometryPass::create_textures(resources, resolution);
         SsaoPass::create_textures(resources, resolution);
+        RaymarchingPass::create_textures(resources, resolution);
 
         init_cmd_buffer.flush_barriers();
         self.device.flush();

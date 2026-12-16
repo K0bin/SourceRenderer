@@ -25,6 +25,10 @@ struct RayMarchParams {
     increase_threshold: f32,
     diverge_strength: f32,
     volume_clamp_radius: f32,
+    threshold: f32,
+    _padding0: u32,
+    _padding1: u32,
+    _padding2: u32,
 }
 
 impl Default for RayMarchParams {
@@ -38,6 +42,8 @@ impl Default for RayMarchParams {
             increase_threshold: 0.5,
             diverge_strength: 0.0,
             volume_clamp_radius: 0.45,
+            threshold: 0.001,
+            ..Zeroable::zeroed()
         }
     }
 }
@@ -351,6 +357,7 @@ impl RaymarchingPass {
         cmd_buffer.set_push_constant_data(&[RayMarchParams {
             model: model_matrix,
             inv_model: model_matrix.inverse(),
+            threshold: drawable.min_threshold,
             ..Default::default()
         }]);
 
