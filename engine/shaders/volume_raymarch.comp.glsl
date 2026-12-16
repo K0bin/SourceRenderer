@@ -88,11 +88,11 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset) {
     vec3 viewPointLocal = vec3(screenUV - 0.5 + pixelOffset, 1) * viewParams;
     vec3 viewPoint = (camera.invView * vec4(viewPointLocal, 1)).xyz;
 
-    vec3 originWS = camera.position.xyz;
-    vec3 directionWorldSpace = normalize(viewPoint - originWS);
+    vec3 originWorldSpace = camera.position.xyz;
+    vec3 directionWorldSpace = normalize(viewPoint - originWorldSpace);
 
     Ray ray;
-    ray.originVolumeSpace = (worldToObjectMat * vec4(originWS, 1)).xyz;
+    ray.originVolumeSpace = (worldToObjectMat * vec4(originWorldSpace, 1)).xyz;
     ray.directionVolumeSpace = normalize(mat3(worldToObjectMat) * directionWorldSpace);
     ray.directionWorldSpace = directionWorldSpace;
     ray.type = RayTypeDirect;
@@ -167,33 +167,21 @@ void clampBounds(vec3 uv, uvec3 densityTexSize, inout float density) {
     }
 }
 
-void sampleGradientAndNormal(vec3 uv, uvec3 densityMapSize, out vec3 gradient, out vec3 normal) {
-    vec3 w = 1.0 / vec3(densityMapSize);
+vec3 calculateGradient(vec3 densityMapUV, uvec3 densityMapSize) {
+    vec3 normal = vec3(0.0);
 
-    vec3 uvX1 = uv + w * vec3(1, 0, 0);
-    vec3 uvX2 = uv + w * vec3(-1, 0, 0);
-    vec3 uvY1 = uv + w * vec3(0, 1, 0);
-    vec3 uvY2 = uv + w * vec3(0, -1, 0);
-    vec3 uvZ1 = uv + w * vec3(0, 0, 1);
-    vec3 uvZ2 = uv + w * vec3(0, 0, -1);
+    vec3 singlePixel = vec3(1.0) / densityMapSize;
+    vec3 singlePixelX = vec3(singlePixel.x, 0, 0);
+    vec3 singlePixelY = vec3(0, singlePixel.y, 0);
+    vec3 singlePixelZ = vec3(0, 0, singlePixel.z);
 
-    float x1 = textureLod(sampler3D(densityMap, samplerLinear), uvX1, 0.0).r;
-    float x2 = textureLod(sampler3D(densityMap, samplerLinear), uvX2, 0.0).r;
-    float y1 = textureLod(sampler3D(densityMap, samplerLinear), uvY1, 0.0).r;
-    float y2 = textureLod(sampler3D(densityMap, samplerLinear), uvY2, 0.0).r;
-    float z1 = textureLod(sampler3D(densityMap, samplerLinear), uvZ1, 0.0).r;
-    float z2 = textureLod(sampler3D(densityMap, samplerLinear), uvZ2, 0.0).r;
-
-    gradient = vec3(x2 - x1, y2 - y1, z2 - z1);
-
-    clampBounds(uvX1, densityMapSize, x1);
-    clampBounds(uvX2, densityMapSize, x2);
-    clampBounds(uvY1, densityMapSize, y1);
-    clampBounds(uvY2, densityMapSize, y2);
-    clampBounds(uvZ1, densityMapSize, z1);
-    clampBounds(uvZ2, densityMapSize, z2);
-
-    normal = normalize(vec3(x2 - x1, y2 - y1, z2 - z1 ));
+    normal.x = textureLod(sampler3D(densityMap, samplerLinear), densityMapUV - singlePixelX, 0).x
+    - textureLod(sampler3D(densityMap, samplerLinear), densityMapUV + singlePixelX, 0).x;
+    normal.y = textureLod(sampler3D(densityMap, samplerLinear), densityMapUV - singlePixelY, 0).x
+    - textureLod(sampler3D(densityMap, samplerLinear), densityMapUV + singlePixelY, 0).x;
+    normal.z = textureLod(sampler3D(densityMap, samplerLinear), densityMapUV - singlePixelZ, 0).x
+    - textureLod(sampler3D(densityMap, samplerLinear), densityMapUV + singlePixelZ, 0).x;
+    return normal;
 }
 
 float densityToSigma(float density) {
@@ -468,9 +456,8 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
             float value01 = sigma / sigmaTCell;
 
             if (value01 > rand(rngState) && density >= threshold) {
-                vec3 gradient;
-                vec3 normal;
-                sampleGradientAndNormal(sampleUV, densityMapSize, gradient, normal);
+                vec3 gradient = calculateGradient(sampleUV, densityMapSize);
+                vec3 normal = normalize(gradient);
 
                 hitInfo.didHit = true;
                 hitInfo.hitPointVolumeSpace = samplePos;
@@ -492,17 +479,19 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
 
     uvec3 densityMapSize = textureSize(sampler3D(densityMap, samplerNearest), 0);
     uint densityMapMips = uint(textureQueryLevels(sampler3D(densityMap, samplerNearest)));
+    vec3 invDensityMapSize = 1.0 / vec3(densityMapSize);
 
     for (uint i = 0u; i < MaxBounces; i++) {
         HitInfo hit = deltaTrackOctree(position, ray, densityMapSize, densityMapMips, rngState);
 
         if (!hit.didHit) {
-            vec3 directionWorldSpace = normalize(mat3(model) * (ray.directionVolumeSpace * vec3(densityMapSize)));
-            vec4 skyData = sampleEnvironment(directionWorldSpace, ray.type);
+            vec4 skyData = sampleEnvironment(ray.directionWorldSpace, ray.type);
 
             incomingLight = throughput * skyData.rgb;
             break;
         }
+
+        vec3 normalWorldSpace = normalize(transpose(mat3(invModel)) * (hit.normalVolumeSpace * vec3(densityMapSize)));
 
         // Calculate surface/volume scattering probability
         vec3 uv = volumePosToUVW(hit.hitPointVolumeSpace);
@@ -510,42 +499,39 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
 
         float a = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(density, 0.5), 0.0).a;
         a = max(0.0000001, a);
-        // TODO: kinda need to use the same value as sigma here for things to make sense
 
-        float pBRDF = a * (1 - exp(-sd * length(hit.gradient)));
-        vec2 random;
-        random.x = rand(rngState);
-        random.y = rand(rngState);
+        float pBRDF = a * (1.0 - exp(-sd * length(hit.gradient)));
+        vec2 random = vec2(rand(rngState), rand(rngState));
 
         if (pBRDF > rand(rngState)) {
             // Surface scattering
-            if (dot(ray.directionVolumeSpace, hit.normalVolumeSpace) > 0) {
+            if (dot(ray.directionWorldSpace, normalWorldSpace) > 0.0) {
                 position = hit.hitPointVolumeSpace;
                 continue;
             }
 
             vec3 nextFactor;
-            vec3 nextDir;
+            vec3 nextDirectionWorldSpace;
             if (rand(rngState) < 2.0 / 3.0) {
-                // 2/3 - 1/3 diffuse-specular-split delivered good results
-
-                nextDir = sampleDiffuseMicrofacetBRDF(normalize(-ray.directionVolumeSpace), normalize(hit.normalVolumeSpace), hit.material, random, nextFactor);
+                nextDirectionWorldSpace = sampleDiffuseMicrofacetBRDF(-ray.directionWorldSpace, normalWorldSpace, hit.material, random, nextFactor);
                 ray.type = RayTypeDiffuse;
                 nextFactor *= 3.0 / 2.0;
             } else {
-                nextDir = sampleSpecularMicrofacetBRDF(normalize(-ray.directionVolumeSpace), normalize(hit.normalVolumeSpace), hit.material, random, nextFactor);
+                nextDirectionWorldSpace = sampleSpecularMicrofacetBRDF(-ray.directionWorldSpace, normalWorldSpace, hit.material, random, nextFactor);
                 ray.type = RayTypeSpecular;
                 nextFactor *= 3.0;
             }
             position = hit.hitPointVolumeSpace;
-            ray.directionVolumeSpace = normalize(nextDir);
+            ray.directionWorldSpace = nextDirectionWorldSpace;
+            ray.directionVolumeSpace = normalize((mat3(invModel) * nextDirectionWorldSpace) * invDensityMapSize);
             throughput *= nextFactor;
         } else {
             // Volumetric scattering
-            vec3 nextDir = samplePhaseHG(ray.directionVolumeSpace, gPhase, random);
+            vec3 nextDirectionWorldSpace = samplePhaseHG(ray.directionWorldSpace, gPhase, random);
 
             position = hit.hitPointVolumeSpace;
-            ray.directionVolumeSpace = normalize(nextDir);
+            ray.directionWorldSpace = nextDirectionWorldSpace;
+            ray.directionVolumeSpace = normalize((mat3(invModel) * nextDirectionWorldSpace) * invDensityMapSize);
             ray.type = RayTypeDiffuse;
             throughput *= pow(hit.material.color, vec3(0.5)); // pow for better look (reduce color loss)
         }
