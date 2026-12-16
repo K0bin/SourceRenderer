@@ -12,11 +12,6 @@ use std::marker::PhantomData;
 use sourcerenderer_core::Vec3;
 /* TODO:
  * - DLSS/FSR/XeSS/MetalFX
- * - DearImgui controls
- *   - add and remove thresholds
- *   - adjust transfer function gradient for roughness and color
- *   - pick background
- * - optimize marching cubes with min/max lods and indirect dispatch to remove empty/full cells
  */
 
 pub struct UniProjectPlugin<IO: PlatformIO>(PhantomData<IO>);
