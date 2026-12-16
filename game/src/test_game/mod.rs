@@ -36,7 +36,7 @@ impl<IO: PlatformIO> Plugin for TestGamePlugin<IO> {
             app.world_mut().spawn((transform, PlacedLevel(handle)));
         }
 
-        fps_camera::install(app);
+        fps_camera::install_default(app);
         app.add_plugins(SpinningCubePlugin);
     }
 }

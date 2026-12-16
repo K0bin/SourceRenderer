@@ -58,7 +58,7 @@ impl<IO: PlatformIO> Plugin for UniProjectPlugin<IO> {
             app.add_plugins(UIPlugin);
         }
 
-        fps_camera::install(app);
+        fps_camera::install(app, Vec3::new(-0.12, 0.16, -0.3), 0.1, 10.0);
     }
 }
 

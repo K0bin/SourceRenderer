@@ -13,7 +13,11 @@ use sourcerenderer_core::{Quaternion, Vec3};
 
 use sourcerenderer_engine::{ActiveCamera, Camera, MouseLockPreference};
 
-pub fn install(app: &mut App) {
+pub fn install_default(app: &mut App) {
+    install(app, Vec3::new(0.0f32, 0.0f32, -1.0f32), 8f32, 10.0f32);
+}
+
+pub fn install(app: &mut App, position: Vec3, acceleration: f32, sensitivity: f32) {
     let camera = app
         .world_mut()
         .spawn((
@@ -21,8 +25,14 @@ pub fn install(app: &mut App) {
                 fov: std::f32::consts::PI / 2f32,
                 interpolate_rotation: false,
             },
-            Transform::from_translation(Vec3::new(0.0f32, 1.0f32, -1.0f32)),
-            FPSCameraComponent::default(),
+            Transform::from_translation(position),
+            FPSCameraComponent {
+                fps_camera: FPSCamera {
+                    acceleration,
+                    sensitivity,
+                    ..Default::default()
+                }
+            },
         ))
         .flush();
 
@@ -43,6 +53,7 @@ struct FPSCamera {
     pitch: f32,
     yaw: f32,
     last_touch_position: Vec2,
+    acceleration: f32,
 }
 
 impl Default for FPSCamera {
@@ -52,6 +63,7 @@ impl Default for FPSCamera {
             pitch: 0f32,
             yaw: 0f32,
             last_touch_position: Vec2::new(0f32, 0f32),
+            acceleration: 8f32,
         }
     }
 }
@@ -103,7 +115,7 @@ pub(crate) fn retrieve_fps_camera_rotation(
 
 pub(crate) fn fps_camera_movement(
     keyboard: Res<ButtonInput<KeyCode>>,
-    mut query: Query<&mut Transform, (With<Camera>, With<FPSCameraComponent>)>,
+    mut query: Query<(&mut Transform, &FPSCameraComponent), (With<Camera>, With<FPSCameraComponent>)>,
     tick_rate: Res<Time<Fixed>>,
 ) {
     let mut movement_vector = Vec3::new(0f32, 0f32, 0f32);
@@ -126,7 +138,7 @@ pub(crate) fn fps_camera_movement(
         movement_vector.y -= 1f32;
     }
 
-    for mut transform in query.iter_mut() {
+    for (mut transform, fps_camera) in query.iter_mut() {
         if movement_vector.x.abs() > 0.00001f32 || movement_vector.z.abs() > 0.00001f32 {
             let y = movement_vector.y;
             movement_vector = movement_vector.normalize();
@@ -140,7 +152,7 @@ pub(crate) fn fps_camera_movement(
             || movement_vector.z.abs() > 0.00001f32
         {
             movement_vector = movement_vector.normalize();
-            transform.translation += movement_vector * 8f32 * tick_rate.timestep().as_secs_f32();
+            transform.translation += movement_vector * fps_camera.fps_camera.acceleration * tick_rate.timestep().as_secs_f32();
         }
     }
 }

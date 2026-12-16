@@ -40,7 +40,8 @@ const MESH_SCALING: [Vec3; 6] = [
 ];
 
 pub(crate) fn mesh_scale(index: usize) -> Vec3 {
-    MESH_SCALING[index] * 8f32 * 0.01f32
+    // MESH_SCALING is in millimeters
+    MESH_SCALING[index] * 0.001f32
 }
 
 fn make_volume_material(path: &str) -> MaterialData {

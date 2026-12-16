@@ -102,7 +102,7 @@ fn renderer_options_ui_system(
             ui.slider(
                 "##ssswidth",
                 0.0f32,
-                4.0f32,
+                0.3f32,
                 &mut options.sss_width,
             );
         });
