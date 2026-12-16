@@ -420,7 +420,7 @@ impl<'a> CommandBuffer<'a> {
         texture: &super::TextureView,
         mut texture_layout: TextureLayout,
     ) {
-        debug_assert!(texture_layout == TextureLayout::GeneralReadOnly
+        debug_assert!(texture_layout == TextureLayout::General
             || texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::Sampled);
 
@@ -441,7 +441,7 @@ impl<'a> CommandBuffer<'a> {
         textures: &[&super::TextureView],
         mut texture_layout: TextureLayout,
     ) {
-        debug_assert!(texture_layout == TextureLayout::GeneralReadOnly
+        debug_assert!(texture_layout == TextureLayout::General
             || texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::Storage);
 
@@ -571,7 +571,7 @@ impl<'a> CommandBuffer<'a> {
         texture: &super::TextureView,
         mut texture_layout: TextureLayout
     ) {
-        debug_assert!(texture_layout == TextureLayout::GeneralReadOnly
+        debug_assert!(texture_layout == TextureLayout::General
             || texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::Storage);
 
