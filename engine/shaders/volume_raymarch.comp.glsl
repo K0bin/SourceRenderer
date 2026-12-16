@@ -26,20 +26,21 @@ layout (push_constant, std430) uniform Params {
     float volumeClampRadius;
 };
 
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 0) uniform texture3D densityMap;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 1) uniform texture2D albedoTransferFunction;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 2) uniform texture2D roughnessTransferFunction;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 3) uniform texture2D metalnessTransferFunction;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 4) uniform textureCube envMapDiffuse;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 5) uniform textureCube envMapSpecular;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 6, rgba32f) uniform writeonly image2D outImage;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 7) uniform texture3D densityMapMax;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 8) uniform texture3D densityMapMin;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0) uniform texture3D densityMap;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1) uniform texture2D albedoTransferFunction;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 2) uniform texture2D roughnessTransferFunction;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 3) uniform texture2D metalnessTransferFunction;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 4) uniform textureCube envMapDiffuse;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 5) uniform textureCube envMapSpecular;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 6, rgba32f) uniform writeonly image2D outImage;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 7) uniform texture3D densityMapMax;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 8) uniform texture3D densityMapMin;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 9) uniform sampler envMapSampler;
 
 struct Ray {
-    vec3 originOS;
-    vec3 dirOS;
-    vec3 dirWS;
+    vec3 originVolumeSpace;
+    vec3 directionVolumeSpace;
+    vec3 directionWorldSpace;
     uint type;
 };
 
@@ -54,8 +55,8 @@ struct RayTracingMaterial {
 struct HitInfo {
     bool didHit;
     float dist;
-    vec3 hitPointOS;
-    vec3 normalOS;
+    vec3 hitPointVolumeSpace;
+    vec3 normalVolumeSpace;
     vec3 gradient;
     RayTracingMaterial material;
     bool debug;
@@ -69,14 +70,14 @@ const uint RayTypeDirect = 0u;
 const uint RayTypeDiffuse = 1u;
 const uint RayTypeSpecular = 2u;
 
-bool inVolumeBoundsModelSpace(vec3 positionModelSpace) {
-    return positionModelSpace.x > BoxMin.x && positionModelSpace.y > BoxMin.y && positionModelSpace.z > BoxMin.z
-    && positionModelSpace.x < BoxMax.x && positionModelSpace.y < BoxMax.y && positionModelSpace.z < BoxMax.z;
+bool inVolumeBoundsVolumeSpace(vec3 positionVolumeSpace) {
+    return positionVolumeSpace.x > BoxMin.x && positionVolumeSpace.y > BoxMin.y && positionVolumeSpace.z > BoxMin.z
+    && positionVolumeSpace.x < BoxMax.x && positionVolumeSpace.y < BoxMax.y && positionVolumeSpace.z < BoxMax.z;
 }
 
 // Returns the volume coords in range [0, 1].
-vec3 voxelPosToUVW(vec3 positionModelSpace) {
-    return inverseLerp(BoxMin, BoxMax, positionModelSpace);
+vec3 volumePosToUVW(vec3 positionVolumeSpace) {
+    return inverseLerp(BoxMin, BoxMax, positionVolumeSpace);
 }
 
 Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset) {
@@ -85,12 +86,12 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset) {
     vec3 viewPoint = (camera.invView * vec4(viewPointLocal, 1)).xyz;
 
     vec3 originWS = camera.position.xyz;
-    vec3 dirWS = normalize(viewPoint - originWS);
+    vec3 directionWorldSpace = normalize(viewPoint - originWS);
 
     Ray ray;
-    ray.originOS = (worldToObjectMat * vec4(originWS, 1)).xyz;
-    ray.dirOS = normalize(mat3(worldToObjectMat) * dirWS);
-    ray.dirWS = dirWS;
+    ray.originVolumeSpace = (worldToObjectMat * vec4(originWS, 1)).xyz;
+    ray.directionVolumeSpace = normalize(mat3(worldToObjectMat) * directionWorldSpace);
+    ray.directionWorldSpace = directionWorldSpace;
     ray.type = RayTypeDirect;
     return ray;
 }
@@ -104,12 +105,12 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat, vec2 pixelOffset, vec2 jitter)
     vec3 camRight = camera.invView[0].xyz;
     vec3 camUp = camera.invView[1].xyz;
     vec3 originWS = camera.position.xyz + camRight * jitter.x + camUp * jitter.y;
-    vec3 dirWS = normalize(viewPoint - originWS);
+    vec3 directionWorldSpace = normalize(viewPoint - originWS);
 
     Ray ray;
-    ray.originOS = (worldToObjectMat * vec4(originWS, 1)).xyz;
-    ray.dirOS = normalize(mat3(worldToObjectMat) * dirWS);
-    ray.dirWS = dirWS;
+    ray.originVolumeSpace = (worldToObjectMat * vec4(originWS, 1)).xyz;
+    ray.directionVolumeSpace = normalize(mat3(worldToObjectMat) * directionWorldSpace);
+    ray.directionWorldSpace = directionWorldSpace;
     ray.type = RayTypeDirect;
     return ray;
 }
@@ -118,16 +119,16 @@ Ray makeRay(vec2 screenUV, mat4 worldToObjectMat) {
     return makeRay(screenUV, worldToObjectMat, vec2(0, 0));
 }
 
-bool rayBoundingBoxModelSpace(Ray ray, out vec3 hitPoint) {
+bool rayIntersectsBoundingBoxVolumeSpace(Ray ray, out vec3 hitPoint) {
     // Return hit when ray origin is in bounds
-    if (inVolumeBoundsModelSpace(ray.originOS)) {
-        hitPoint = ray.originOS;
+    if (inVolumeBoundsVolumeSpace(ray.originVolumeSpace)) {
+        hitPoint = ray.originVolumeSpace;
         return true;
     }
 
-    vec3 invDir = 1.0 / ray.dirOS;
-    vec3 tMin = (BoxMin - ray.originOS) * invDir;
-    vec3 tMax = (BoxMax - ray.originOS) * invDir;
+    vec3 invDir = 1.0 / ray.directionVolumeSpace;
+    vec3 tMin = (BoxMin - ray.originVolumeSpace) * invDir;
+    vec3 tMax = (BoxMax - ray.originVolumeSpace) * invDir;
     vec3 t1 = min(tMin, tMax);
     vec3 t2 = max(tMin, tMax);
     float tNear = max(max(t1.x, t1.y), t1.z);
@@ -135,7 +136,7 @@ bool rayBoundingBoxModelSpace(Ray ray, out vec3 hitPoint) {
 
     if (tNear >= 0) {
         bool didHit = tNear <= tFar;
-        hitPoint = ray.originOS + ray.dirOS * (tNear + SmallOffset); // Push the position inside the box
+        hitPoint = ray.originVolumeSpace + ray.directionVolumeSpace * (tNear + SmallOffset); // Push the position inside the box
         return didHit;
     }
     hitPoint = vec3(0.0);
@@ -217,15 +218,15 @@ uvec3 mipSize(uvec3 mipZeroSize, uint level) {
     );
 }
 
-bool isInvalid(ivec3 octreeVoxelPos, uint level, uvec3 densityMapSize) {
-    uvec3 dim = ivec3(mipSize(densityMapSize, level));
+bool isInvalid(ivec3 octreeVoxelPos, uint octreeLevel, uvec3 densityMapSize) {
+    uvec3 dim = ivec3(mipSize(densityMapSize, octreeLevel + 1u));
     return any(greaterThanEqual(octreeVoxelPos, dim)) || any(lessThan(octreeVoxelPos, ivec3(0)));
 }
 
 // parentLevel is the coarser level, the child is on parentLevel - 1.
-ivec3 octreeVoxelPosInChild(uint parentLevel, ivec3 parentVoxelPos, vec3 uv, uvec3 densityMapSize) {
+ivec3 octreeVoxelPosInChild(uint parentOctreeLevel, ivec3 parentVoxelPos, vec3 uv, uvec3 densityMapSize) {
     // Calculate the inner borders between the 8 child cells
-    uvec3 dim = mipSize(densityMapSize, parentLevel);
+    uvec3 dim = mipSize(densityMapSize, parentOctreeLevel + 1u);
     vec3 innerBorder01 = ((vec3(parentVoxelPos) + vec3(0.5, 0.5, 0.5)) / dim);
 
     // Child id is in range [2 * parentVoxelPos, 2 * parentVoxelPos + 1]
@@ -238,7 +239,7 @@ ivec3 octreeVoxelPosInChild(uint parentLevel, ivec3 parentVoxelPos, vec3 uv, uve
     return childId;
 }
 
-float rayOctreeT(uint level, ivec3 currentPos, vec3 position, vec3 dirOS, uvec3 densityMapSize, out ivec3 newVoxelPos) {
+float rayOctreeT(uint level, ivec3 currentPos, vec3 position, vec3 directionVolumeSpace, uvec3 densityMapSize, out ivec3 newVoxelPos) {
     newVoxelPos = currentPos;
 
     // Get the number of cells in the current octree level
@@ -249,22 +250,22 @@ float rayOctreeT(uint level, ivec3 currentPos, vec3 position, vec3 dirOS, uvec3 
     vec3 cellMaxOS = BoxMin + ((vec3(currentPos) + vec3(1, 1, 1)) / vec3(dim));
 
     vec3 cellBorder = vec3(0.0);
-    cellBorder.x = (dirOS.x > 0) ? cellMaxOS.x : cellMinOS.x;
-    cellBorder.y = (dirOS.y > 0) ? cellMaxOS.y : cellMinOS.y;
-    cellBorder.z = (dirOS.z > 0) ? cellMaxOS.z : cellMinOS.z;
+    cellBorder.x = (directionVolumeSpace.x > 0) ? cellMaxOS.x : cellMinOS.x;
+    cellBorder.y = (directionVolumeSpace.y > 0) ? cellMaxOS.y : cellMinOS.y;
+    cellBorder.z = (directionVolumeSpace.z > 0) ? cellMaxOS.z : cellMinOS.z;
 
-    vec3 invDir = 1.0 / dirOS;
+    vec3 invDir = 1.0 / directionVolumeSpace;
     vec3 t = (cellBorder - position) * invDir;
 
     // TODO control if t is positive
     if (t.x < t.y && t.x < t.z) {
-        newVoxelPos = currentPos + int(sign(dirOS.x)) * ivec3(1, 0, 0);
+        newVoxelPos = currentPos + int(sign(directionVolumeSpace.x)) * ivec3(1, 0, 0);
         return t.x;
     } else if (t.y < t.x && t.y < t.z) {
-        newVoxelPos = currentPos + int(sign(dirOS.y)) * ivec3(0, 1, 0);
+        newVoxelPos = currentPos + int(sign(directionVolumeSpace.y)) * ivec3(0, 1, 0);
         return t.y;
     } else if (t.z < t.y && t.z < t.x) {
-        newVoxelPos = currentPos + int(sign(dirOS.z)) * ivec3(0, 0, 1);
+        newVoxelPos = currentPos + int(sign(directionVolumeSpace.z)) * ivec3(0, 0, 1);
         return t.z;
     }
     return t.x;
@@ -374,20 +375,20 @@ mat3 angleAxis3x3(float angle, vec3 axis) {
     ));
 }
 
-vec4 sampleEnvironment(vec3 dirWS, uint rayType) {
+vec4 sampleEnvironment(vec3 directionWorldSpace, uint rayType) {
     vec4 skyData;
     if (rayType == RayTypeDirect) {
         // From camera
-        skyData = textureLod(samplerCube(envMapSpecular, samplerLinear), dirWS, 0.0);
+        skyData = textureLod(samplerCube(envMapSpecular, envMapSampler), directionWorldSpace, 0.0);
 
         // Clamp to prevent fireflys when a ray randomly passes through the volume
         skyData = clamp(skyData, 0.0, 2.0);
-    } else if (rayType == RayTypeDirect) {
+    } else if (rayType == RayTypeDiffuse) {
         // Diffuse bounce
-        skyData = textureLod(samplerCube(envMapDiffuse, samplerLinear), dirWS, 0.0);
+        skyData = textureLod(samplerCube(envMapDiffuse, envMapSampler), directionWorldSpace, 0.0);
     } else if (rayType == RayTypeSpecular) {
         // Specular bounce
-        skyData = textureLod(samplerCube(envMapSpecular, samplerLinear), dirWS, 0.0);
+        skyData = textureLod(samplerCube(envMapSpecular, envMapSampler), directionWorldSpace, 0.0);
     }
 
     return skyData;
@@ -397,23 +398,22 @@ const uint MaxSteps = 300u;
 HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint densityMapMips, inout uint rngState) {
     HitInfo hitInfo = HitInfo(false, 0.0, vec3(0.0), vec3(0.0), vec3(0.0), RayTracingMaterial(vec3(0.0), 0.0, 0.0, 0.0, 0.0), false);
 
-    vec3 uv = voxelPosToUVW(position);
-
     uint octreeLevels = densityMapMips - 1u; // The min/max textures don't have the highest resolution level.
 
     // Initialize octree variables
     uint octreeLevel = octreeLevels - 1u;
 
     uvec3 dim = mipSize(densityMapSize, octreeLevel + 1u);
+    vec3 uv = volumePosToUVW(position);
     ivec3 octreeVoxelPos = ivec3(uv * dim);
 
     float t = 0.0;
-    vec3 dirWS = mat3(model) * ray.dirOS;
-    float factor = 1.0 / length(dirWS);
+    vec3 directionWorldSpace = mat3(scalingMat(vec3(densityMapSize)) * model) * ray.directionVolumeSpace;
+    float factor = 1.0 / length(directionWorldSpace);
 
     for (int i = 0; i < MaxSteps; i++) {
-        vec3 prevSamplePos = position + ray.dirOS * t;
-        vec3 prevUV = voxelPosToUVW(prevSamplePos);
+        vec3 prevSamplePos = position + ray.directionVolumeSpace * t;
+        vec3 prevUV = volumePosToUVW(prevSamplePos);
 
         float octreeValue = texelFetch(sampler3D(densityMapMax, samplerNearest), octreeVoxelPos, int(octreeLevel)).x;
         float sigmaTCell = densityToSigma(octreeValue);
@@ -426,7 +426,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
             octreeLevel--;
         } else if (octreeLevel < octreeLevels - 1u) {
             // If octree level < octreeLevels - 1 and level not reduced
-            float parentCellSize = 1.0 / float(1u << (octreeLevel + 1u));
+            float parentCellSize = 1.0 / float(maxComponent(mipSize(densityMapSize, octreeLevel + 2u)));
             ivec3 parentVoxelPos = octreeVoxelPos / 2;
 
             float parentValue = texelFetch(sampler3D(densityMapMax, samplerNearest), parentVoxelPos, int(octreeLevel + 1u)).x;
@@ -446,7 +446,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
 
         // Step not further than current cell
         ivec3 newVoxelPos;
-        float maxStep = rayOctreeT(octreeLevel, octreeVoxelPos, prevSamplePos, ray.dirOS, densityMapSize, newVoxelPos);
+        float maxStep = rayOctreeT(octreeLevel, octreeVoxelPos, prevSamplePos, ray.directionVolumeSpace, densityMapSize, newVoxelPos);
 
         if (maxStep <= step) {
             // Change octree cell
@@ -460,14 +460,14 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
         } else {
             t += step;
 
-            vec3 samplePos = position + ray.dirOS * t;
+            vec3 samplePos = position + ray.directionVolumeSpace * t;
 
-            if (!inVolumeBoundsModelSpace(samplePos)) {
+            if (!inVolumeBoundsVolumeSpace(samplePos)) {
                 hitInfo.material.color = vec3(i / 300.0);
                 return hitInfo;
             }
 
-            vec3 uv = voxelPosToUVW(samplePos);
+            vec3 uv = volumePosToUVW(samplePos);
             float density = textureLod(sampler3D(densityMap, samplerLinear), uv, 0).x;
             float sigma = densityToSigma(density);
 
@@ -479,8 +479,8 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
                 sampleGradientAndNormal(uv, densityMapSize, gradient, normal);
 
                 hitInfo.didHit = true;
-                hitInfo.hitPointOS = samplePos;
-                hitInfo.normalOS = normal;
+                hitInfo.hitPointVolumeSpace = samplePos;
+                hitInfo.normalVolumeSpace = normal;
                 hitInfo.gradient = gradient;
                 hitInfo.material = sampleMaterial(density, gradient);
                 return hitInfo;
@@ -503,15 +503,15 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
         HitInfo hit = deltaTrackOctree(position, ray, densityMapSize, densityMapMips, rngState);
 
         if (!hit.didHit) {
-            vec3 dirWS = normalize(mat3(model) * ray.dirOS);
-            vec4 skyData = sampleEnvironment(dirWS, ray.type);
+            vec3 directionWorldSpace = normalize(mat3(model) * ray.directionVolumeSpace);
+            vec4 skyData = sampleEnvironment(directionWorldSpace, ray.type);
 
             incomingLight = throughput * skyData.rgb;
-            continue;
+            break;
         }
 
         // Calculate surface/volume scattering probability
-        vec3 uv = voxelPosToUVW(hit.hitPointOS);
+        vec3 uv = volumePosToUVW(hit.hitPointVolumeSpace);
         float density = textureLod(sampler3D(densityMap, samplerLinear), uv, 0).x;
         float a = densityToSigma(density);
 
@@ -522,8 +522,8 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
 
         if (pBRDF > rand(rngState)) {
             // Surface scattering
-            if (dot(ray.dirOS, hit.normalOS) > 0) {
-                position = hit.hitPointOS;
+            if (dot(ray.directionVolumeSpace, hit.normalVolumeSpace) > 0) {
+                position = hit.hitPointVolumeSpace;
                 continue;
             }
 
@@ -532,26 +532,26 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
             if (rand(rngState) < 2.0 / 3.0) {
                 // 2/3 - 1/3 diffuse-specular-split delivered good results
 
-                nextDir = sampleDiffuseMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
+                nextDir = sampleDiffuseMicrofacetBRDF(normalize(-ray.directionVolumeSpace), normalize(hit.normalVolumeSpace), hit.material, random, nextFactor);
                 ray.type = RayTypeDiffuse;
                 nextFactor *= 3.0 / 2.0;
             } else {
-                nextDir = sampleSpecularMicrofacetBRDF(normalize(-ray.dirOS), normalize(hit.normalOS), hit.material, random, nextFactor);
+                nextDir = sampleSpecularMicrofacetBRDF(normalize(-ray.directionVolumeSpace), normalize(hit.normalVolumeSpace), hit.material, random, nextFactor);
                 ray.type = RayTypeSpecular;
                 nextFactor *= 3.0;
             }
-            position = hit.hitPointOS;
-            ray.originOS = hit.hitPointOS;
-            ray.dirOS = normalize(nextDir);
+            position = hit.hitPointVolumeSpace;
+            ray.directionVolumeSpace = hit.hitPointVolumeSpace;
+            ray.directionVolumeSpace = normalize(nextDir);
             throughput *= nextFactor;
         } else {
             // Volumetric scattering
-            vec3 nextDir = samplePhaseHG(ray.dirOS, gPhase, random);
-            vec3 H = normalize(-ray.dirOS + nextDir);
+            vec3 nextDir = samplePhaseHG(ray.directionVolumeSpace, gPhase, random);
+            vec3 H = normalize(-ray.directionVolumeSpace + nextDir);
 
-            position = hit.hitPointOS;
-            ray.originOS = hit.hitPointOS;
-            ray.dirOS = normalize(nextDir);
+            position = hit.hitPointVolumeSpace;
+            ray.directionVolumeSpace = hit.hitPointVolumeSpace;
+            ray.directionVolumeSpace = normalize(nextDir);
             ray.type = RayTypeDiffuse;
             throughput *= pow(hit.material.color, vec3(0.5)); // pow for better look (reduce color loss)
         }
@@ -588,16 +588,17 @@ void main() {
     uint pixelIndex = texCoord.y * outputTexSize.x + texCoord.x;
     uint rngState = pixelIndex + 0u * 719393u;
 
+    uvec3 densityMapSize = textureSize(sampler3D(densityMap, samplerNearest), 0);
     vec2 jitter = randomPointInCircle(rngState) * divergeStrength;
-    Ray ray = makeRay(uv, invModel, pixelOffset, jitter);
+    Ray ray = makeRay(uv, translationMat(vec3(-0.5)) * scalingMat(vec3(1.0) / vec3(densityMapSize)) * invModel, pixelOffset, jitter);
 
     vec4 result;
     vec3 hitPoint;
-    if (rayBoundingBoxModelSpace(ray, hitPoint)) {
+    if (rayIntersectsBoundingBoxVolumeSpace(ray, hitPoint)) {
         vec3 color = trace(hitPoint, ray, rngState);
         result = vec4(color, 1);
     } else {
-        result = sampleEnvironment(ray.dirWS, RayTypeDirect);
+        result = sampleEnvironment(ray.directionWorldSpace, RayTypeDirect);
     }
 
     imageStore(outImage, ivec2(texCoord), result);

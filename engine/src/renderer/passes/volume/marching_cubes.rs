@@ -12,7 +12,7 @@ use sourcerenderer_core::gpu::SpecConstValue;
 use std::collections::HashMap;
 use std::sync::Arc;
 use bevy_math::UVec3;
-use crate::renderer::VolumeRendererOptions;
+use crate::renderer::{VolumeRenderMode, VolumeRendererOptions};
 
 // TODO:
 //  - Move culling to separate file
@@ -1010,7 +1010,8 @@ impl MarchingCubesPass {
         command_buffer.clear_all_bindings(BindingFrequency::Frequent);
         command_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
 
-        let use_mesh_shader = pass_params.device.supports_mesh_shader() && options.use_mesh_shader;
+        let use_mesh_shader = pass_params.device.supports_mesh_shader()
+            && options.render_mode == VolumeRenderMode::MeshShader;
 
         command_buffer.begin_label("Marching Cubes pass");
 

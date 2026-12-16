@@ -3,17 +3,15 @@ use crate::renderer::asset::*;
 use crate::renderer::render_path::RenderPassParameters;
 use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResources};
 use bytemuck::{Pod, Zeroable};
-use sourcerenderer_core::gpu::SpecConstValue;
-use sourcerenderer_core::{Matrix4, Vec2, Vec2UI, Vec3, Vec3UI, Vec4};
+use sourcerenderer_core::{Matrix4, Vec2UI, Vec3, Vec3UI};
 use std::sync::Arc;
-use image::codecs::png::CompressionType::Default;
 use crate::asset::MaterialHandle;
 use crate::renderer::drawable::RendererVolumeDrawable;
 use crate::renderer::passes::volume::ibl::ImageBasedLightingTextures;
-use crate::renderer::VolumeMeshInstance;
 
 pub struct RaymarchingPass {
     pipeline: ComputePipelineHandle,
+    sampler_repeat: Sampler,
 }
 
 #[repr(C)]
@@ -26,7 +24,7 @@ struct RayMarchParams {
     g_phase: f32,
     increase_threshold: f32,
     diverge_strength: f32,
-    _padding0: u32,
+    volume_clamp_radius: f32,
 }
 
 impl Default for RayMarchParams {
@@ -39,13 +37,14 @@ impl Default for RayMarchParams {
             g_phase: 0.15,
             increase_threshold: 0.5,
             diverge_strength: 0.0,
-            ..Zeroable::zeroed()
+            volume_clamp_radius: 0.45,
         }
     }
 }
 
 impl RaymarchingPass {
-    const RAYMARCHING_TEXTURE_NAME: &'static str = "Raymarched";
+    pub const RAYMARCHING_TEXTURE_NAME: &'static str = "Raymarched";
+    pub const BLANK_SSAO_TEXTURE_NAME: &'static str = "BlankSSAO";
 
     #[allow(unused)]
     pub fn new(
@@ -53,14 +52,55 @@ impl RaymarchingPass {
         resources: &mut RendererResources,
         resolution: Vec2UI,
         assets: &RendererAssets,
+        init_cmd_buffer: &mut CommandBuffer,
     ) -> Self {
         Self::create_textures(resources, resolution);
+
+        resources.create_texture(
+            Self::BLANK_SSAO_TEXTURE_NAME,
+            &TextureInfo {
+                dimension: TextureDimension::Dim2D,
+                format: Format::RGBA16Float,
+                width: 8,
+                height: 8,
+                depth: 1,
+                mip_levels: 1,
+                array_length: 1,
+                samples: SampleCount::Samples1,
+                usage: TextureUsage::SAMPLED | TextureUsage::COPY_DST,
+                supports_srgb: false,
+            },
+            false,
+        );
+        let blank_ssao_texture = resources.access_texture(init_cmd_buffer, Self::BLANK_SSAO_TEXTURE_NAME, &BarrierTextureRange {
+            base_mip_level: 0,
+            base_array_layer: 0,
+            mip_level_length: 1,
+            array_layer_length: 1,
+        }, BarrierSync::COPY, BarrierAccess::COPY_WRITE, TextureLayout::CopyDst, true, HistoryResourceEntry::Current);
+        init_cmd_buffer.flush_barriers();
+        init_cmd_buffer.copy_clear_texture(blank_ssao_texture.texture(), TextureSubresource { array_layer: 0, mip_level: 0 }, TextureLayout::CopyDst, [1.0f32.to_bits(); 4] );
 
         let shader_path = crate::renderer::shader_path!("volume_raymarch.comp");
         let pipeline = assets.request_compute_pipeline(PathPipelineShaderStage::empty_spec_consts(&shader_path));
 
+        let sampler_repeat = device.create_sampler(&SamplerInfo {
+            mag_filter: Filter::Linear,
+            min_filter: Filter::Linear,
+            mip_filter: Filter::Linear,
+            address_mode_u: AddressMode::Repeat,
+            address_mode_v: AddressMode::Repeat,
+            address_mode_w: AddressMode::Repeat,
+            mip_bias: 0.0,
+            max_anisotropy: 0.0,
+            compare_op: None,
+            min_lod: 0.0,
+            max_lod: None,
+        }, Some("EnvMapSampler"));
+
         Self {
             pipeline,
+            sampler_repeat,
         }
     }
 
@@ -92,19 +132,19 @@ impl RaymarchingPass {
         let material_opt = assets.get_material_opt(material);
         if material_opt.is_none() {
             cmd_buffer.bind_sampling_view(
-                BindingFrequency::Frequent,
+                BindingFrequency::VeryFrequent,
                 1u32,
                 &assets.get_placeholder_texture_white().view,
                 TextureLayout::Sampled,
             );
             cmd_buffer.bind_sampling_view(
-                BindingFrequency::Frequent,
+                BindingFrequency::VeryFrequent,
                 2u32,
                 &assets.get_placeholder_texture_white().view,
                 TextureLayout::Sampled,
             );
             cmd_buffer.bind_sampling_view(
-                BindingFrequency::Frequent,
+                BindingFrequency::VeryFrequent,
                 3u32,
                 &assets.get_placeholder_texture_black().view,
                 TextureLayout::Sampled,
@@ -124,7 +164,7 @@ impl RaymarchingPass {
                     .unwrap_or(assets.get_placeholder_texture_white());
 
                 cmd_buffer.bind_sampling_view(
-                    BindingFrequency::Frequent,
+                    BindingFrequency::VeryFrequent,
                     1u32,
                     &albedo_texture.view,
                     TextureLayout::Sampled,
@@ -136,7 +176,7 @@ impl RaymarchingPass {
                     .unwrap_or(assets.get_placeholder_texture_white());
 
                 cmd_buffer.bind_sampling_view(
-                    BindingFrequency::Frequent,
+                    BindingFrequency::VeryFrequent,
                     2u32,
                     &roughness_texture.view,
                     TextureLayout::Sampled,
@@ -148,7 +188,7 @@ impl RaymarchingPass {
                     .unwrap_or(assets.get_placeholder_texture_black());
 
                 cmd_buffer.bind_sampling_view(
-                    BindingFrequency::Frequent,
+                    BindingFrequency::VeryFrequent,
                     3u32,
                     &metalness_texture.view,
                     TextureLayout::Sampled,
@@ -198,6 +238,9 @@ impl RaymarchingPass {
             (volume_texture_info.height >> drawable.texture_lod).max(1u32),
             (volume_texture_info.depth >> drawable.texture_lod).max(1u32),
         );
+
+        let volume_texture_max = pass_params.assets.get_texture(drawable.volume_texture_max);
+        let volume_texture_min = pass_params.assets.get_texture(drawable.volume_texture_min);
 
         cmd_buffer.begin_label("Raymarching pass");
 
@@ -252,36 +295,64 @@ impl RaymarchingPass {
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             0,
-            color_view.view(),
+            &volume_texture.view,
+            TextureLayout::Sampled,
+        );
+        cmd_buffer.bind_storage_view(
+            BindingFrequency::VeryFrequent,
+            6,
+            output_uav.view(),
+            TextureLayout::General,
+        );
+        cmd_buffer.bind_sampling_view(
+            BindingFrequency::VeryFrequent,
+            7,
+            &volume_texture_max.view,
+            TextureLayout::Sampled,
+        );
+        cmd_buffer.bind_sampling_view(
+            BindingFrequency::VeryFrequent,
+            8,
+            &volume_texture_min.view,
             TextureLayout::Sampled,
         );
 
         cmd_buffer.bind_sampling_view(
-            BindingFrequency::Frequent,
+            BindingFrequency::VeryFrequent,
             4u32,
             env_map_diffuse.view(),
             TextureLayout::Sampled,
         );
         cmd_buffer.bind_sampling_view(
-            BindingFrequency::Frequent,
+            BindingFrequency::VeryFrequent,
             5u32,
             env_map_specular.view(),
             TextureLayout::Sampled,
+        );
+        cmd_buffer.bind_sampler(
+            BindingFrequency::VeryFrequent,
+            9u32,
+            &self.sampler_repeat
         );
 
         Self::bind_material(cmd_buffer, pass_params.assets, drawable.material_handle);
 
         cmd_buffer.finish_binding();
 
-        cmd_buffer.begin_label("SSS horizonal pass");
-
         let output_info = output_uav.texture().info();
 
-        let params = SSSParams {
-            dir: Vec2::new(1.0f32, 0.0f32),
-            sss_width,
-        };
-        cmd_buffer.set_push_constant_data(&[params]);
+        let mut model_matrix = drawable.transform.into();
+        model_matrix *= Matrix4::from_scale(Vec3::new(
+            (volume_texture_info.width as f32) / (volume_texture_lod_extents.x as f32),
+            (volume_texture_info.height as f32) / (volume_texture_lod_extents.y as f32),
+            (volume_texture_info.depth as f32) / (volume_texture_lod_extents.z as f32),
+        ));
+
+        cmd_buffer.set_push_constant_data(&[RayMarchParams {
+            model: model_matrix,
+            inv_model: model_matrix.inverse(),
+            ..Default::default()
+        }]);
 
         cmd_buffer.dispatch(
             (output_info.width + 7) / 8,

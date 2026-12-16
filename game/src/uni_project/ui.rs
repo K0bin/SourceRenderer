@@ -11,7 +11,7 @@ use smallvec::smallvec;
 use sourcerenderer_core::gpu::{Format, SampleCount, TextureDimension, TextureInfo, TextureUsage};
 use sourcerenderer_engine::asset::{AssetData, AssetHandle, AssetLoadPriority, AssetManager, AssetManagerECSResource, AssetType, TextureData, TextureHandle};
 use sourcerenderer_engine::dear_imgui_rs::{ChildWindow, ColorEditFlags, Condition, ListBox};
-use sourcerenderer_engine::renderer::{AmbientOcclusionOption, VolumeMeshInstance};
+use sourcerenderer_engine::renderer::{AmbientOcclusionOption, VolumeMeshInstance, VolumeRenderMode};
 use sourcerenderer_engine::renderer::VolumeRendererOptions;
 use sourcerenderer_engine::transform::InterpolatedTransform;
 use sourcerenderer_engine::{DearImgui, VolumeDrawableTransparencyMode, dear_imgui_rs};
@@ -62,9 +62,16 @@ fn renderer_options_ui_system(
             ) {
                 options.background_hdri = hdris[current_idx].1.map(|s| s.to_string());
             }
-            ui.text("Use Mesh Shader");
-            ui.same_line();
-            ui.checkbox("##meshshader", &mut options.use_mesh_shader);
+            ui.text("Rendering mode");
+            if ui.radio_button("Classic##modeclassic", options.render_mode == VolumeRenderMode::Classic) {
+                options.render_mode = VolumeRenderMode::Classic;
+            }
+            if ui.radio_button("Mesh Shader##modemeshshader", options.render_mode == VolumeRenderMode::MeshShader) {
+                options.render_mode = VolumeRenderMode::MeshShader;
+            }
+            if ui.radio_button("Ray march (Reference)##modemarch", options.render_mode == VolumeRenderMode::RayMarch) {
+                options.render_mode = VolumeRenderMode::RayMarch;
+            }
             ui.text("Culling pass");
             ui.same_line();
             ui.checkbox("##culling", &mut options.culling);

@@ -1,5 +1,5 @@
 use crate::graphics::{GraphicsContext, *};
-use crate::renderer::{AmbientOcclusionOption, VolumeRendererOptions};
+use crate::renderer::{AmbientOcclusionOption, VolumeRenderMode, VolumeRendererOptions};
 use crate::renderer::asset::{RendererAssets, RendererAssetsReadOnly};
 use crate::renderer::passes::DearImguiRenderer;
 use crate::renderer::passes::ssao::SsaoPass;
@@ -27,6 +27,7 @@ pub use self::geometry::GeometryPass;
 pub use marching_cubes::MAX_SIZE as MARCHING_CUBES_MAX_SIZE;
 use sourcerenderer_core::gpu::TextureComponent;
 use crate::renderer::passes::vbao::VbaoPass;
+use crate::renderer::passes::volume::raymarching::RaymarchingPass;
 
 #[derive(Clone, Copy, Zeroable, Pod)]
 #[repr(C)]
@@ -55,6 +56,7 @@ pub struct VolumeRenderer {
     ibl_pass: ImageBasedLightingPreparation,
     compositing: CompositingPass,
     ui_pass: DearImguiRenderer,
+    raymarch_pass: RaymarchingPass,
 }
 
 impl VolumeRenderer {
@@ -106,6 +108,12 @@ impl VolumeRenderer {
 
         let ui = DearImguiRenderer::new(device, resources, assets, swapchain.format());
 
+        let raymarching_pass = RaymarchingPass::new(device, resources,
+             Vec2UI::new(swapchain.width(), swapchain.height()),
+             assets,
+             &mut init_cmd_buffer
+        );
+
         init_cmd_buffer.flush_barriers();
         device.flush();
 
@@ -131,6 +139,7 @@ impl VolumeRenderer {
             ibl_pass: ibl_prep,
             compositing: comp,
             ui_pass: ui,
+            raymarch_pass: raymarching_pass,
         }
     }
 
@@ -253,66 +262,73 @@ impl RenderPath for VolumeRenderer {
         cmd_buffer.bind_sampler(BindingFrequency::Frame, 1, params.resources.linear_sampler());
         cmd_buffer.bind_sampler(BindingFrequency::Frame, 2, params.resources.nearest_sampler());
 
-        self
-            .marching_cubes_pass
-            .execute(&mut cmd_buffer, &mut params, &self.options);
-
         self.ibl_pass.execute(&mut cmd_buffer, &mut params);
         let ibl_textures = self.ibl_pass.get_texture();
 
-        self.geometry.execute(
-            &mut cmd_buffer,
-            &params,
-            &self.options,
-            self.marching_cubes_pass.tris_table(),
-            &ibl_textures,
-        );
+        let (main_texture_name, ssao_texture_name, ssao_component) = if self.options.render_mode == VolumeRenderMode::RayMarch {
+            self.raymarch_pass.execute(&mut cmd_buffer, &mut params, &camera_buffer, &ibl_textures);
+            (RaymarchingPass::RAYMARCHING_TEXTURE_NAME, RaymarchingPass::BLANK_SSAO_TEXTURE_NAME, TextureComponent::R)
+        } else {
+            self
+                .marching_cubes_pass
+                .execute(&mut cmd_buffer, &mut params, &self.options);
 
-        let ssao_texture_name: &str;
-        let ssao_component: TextureComponent;
-        match self.options.ambient_occlusion {
-            AmbientOcclusionOption::SSAO => {
-                ssao_texture_name = SsaoPass::SSAO_TEXTURE_NAME;
-                ssao_component = TextureComponent::R;
-                self.ssao.execute(
-                    &mut cmd_buffer,
-                    &params,
-                    GeometryPass::DEPTH_TEXTURE_NAME,
-                    GeometryPass::VIEW_SPACE_NORMALS_TEXTURE_NAME,
-                );
-            }
-            AmbientOcclusionOption::VBAO => {
-                ssao_texture_name = VbaoPass::SSAO_TEXTURE_NAME;
-                ssao_component = TextureComponent::A;
-                self.vbao.execute(
-                    &mut cmd_buffer,
-                    &params,
-                    GeometryPass::COLOR_TEXTURE_NAME,
-                    GeometryPass::DEPTH_TEXTURE_NAME,
-                    GeometryPass::VIEW_SPACE_NORMALS_TEXTURE_NAME,
-                );
-            }
-            AmbientOcclusionOption::None => {
-                ssao_texture_name = SsaoPass::SSAO_TEXTURE_NAME;
-                ssao_component = TextureComponent::R;
-                SsaoPass::clear(&mut cmd_buffer, &params);
-            }
-        }
+            self.geometry.execute(
+                &mut cmd_buffer,
+                &params,
+                &self.options,
+                self.marching_cubes_pass.tris_table(),
+                &ibl_textures,
+            );
 
-        /*
-         * Renderer tries to use 1 unit = 1 meter
-         * SSS width for skin is typically between 0.012 to 0.015.
-         */
+            let ssao_texture_name: &str;
+            let ssao_component: TextureComponent;
+            match self.options.ambient_occlusion {
+                AmbientOcclusionOption::SSAO => {
+                    ssao_texture_name = SsaoPass::SSAO_TEXTURE_NAME;
+                    ssao_component = TextureComponent::R;
+                    self.ssao.execute(
+                        &mut cmd_buffer,
+                        &params,
+                        GeometryPass::DEPTH_TEXTURE_NAME,
+                        GeometryPass::VIEW_SPACE_NORMALS_TEXTURE_NAME,
+                    );
+                }
+                AmbientOcclusionOption::VBAO => {
+                    ssao_texture_name = VbaoPass::SSAO_TEXTURE_NAME;
+                    ssao_component = TextureComponent::A;
+                    self.vbao.execute(
+                        &mut cmd_buffer,
+                        &params,
+                        GeometryPass::COLOR_TEXTURE_NAME,
+                        GeometryPass::DEPTH_TEXTURE_NAME,
+                        GeometryPass::VIEW_SPACE_NORMALS_TEXTURE_NAME,
+                    );
+                }
+                AmbientOcclusionOption::None => {
+                    ssao_texture_name = SsaoPass::SSAO_TEXTURE_NAME;
+                    ssao_component = TextureComponent::R;
+                    SsaoPass::clear(&mut cmd_buffer, &params);
+                }
+            }
 
-        self.sss_pass.execute(
-            &mut cmd_buffer,
-            &params,
-            GeometryPass::COLOR_TEXTURE_NAME,
-            GeometryPass::SSS_INTENSITY_TEXTURE_NAME,
-            GeometryPass::DEPTH_TEXTURE_NAME,
-            &camera_buffer,
-            self.options.sss_width,
-        );
+            /*
+             * Renderer tries to use 1 unit = 1 meter
+             * SSS width for skin is typically between 0.012 to 0.015.
+             */
+
+            self.sss_pass.execute(
+                &mut cmd_buffer,
+                &params,
+                GeometryPass::COLOR_TEXTURE_NAME,
+                GeometryPass::SSS_INTENSITY_TEXTURE_NAME,
+                GeometryPass::DEPTH_TEXTURE_NAME,
+                &camera_buffer,
+                self.options.sss_width,
+            );
+
+            (GeometryPass::COLOR_TEXTURE_NAME, ssao_texture_name, ssao_component)
+        };
 
         let backbuffer = swapchain.next_backbuffer()?;
         let backbuffer_view = swapchain.backbuffer_view(&backbuffer);
@@ -335,7 +351,7 @@ impl RenderPath for VolumeRenderer {
             &backbuffer_view,
             backbuffer_handle,
             &params,
-            GeometryPass::COLOR_TEXTURE_NAME,
+            main_texture_name,
             ssao_texture_name,
             ssao_component,
         );

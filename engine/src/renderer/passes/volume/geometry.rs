@@ -14,7 +14,7 @@ use sourcerenderer_core::{Matrix4, Vec2, Vec2I, Vec2UI, Vec3, Vec3UI};
 use std::sync::Arc;
 use bevy_math::UVec3;
 use crate::asset::MaterialHandle;
-use crate::renderer::VolumeRendererOptions;
+use crate::renderer::{VolumeRenderMode, VolumeRendererOptions};
 
 #[repr(C)]
 #[derive(Clone, Copy, Zeroable, Pod)]
@@ -508,7 +508,8 @@ impl GeometryPass {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
 
-        let use_mesh_shader = params.device.supports_mesh_shader() && options.use_mesh_shader;
+        let use_mesh_shader = params.device.supports_mesh_shader()
+            && options.render_mode == VolumeRenderMode::MeshShader;
 
         let resources = &params.resources;
 
