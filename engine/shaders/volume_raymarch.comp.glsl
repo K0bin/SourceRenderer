@@ -26,6 +26,7 @@ layout (push_constant, std430) uniform Params {
     float volumeClampRadius;
     float threshold;
     uint frameId;
+    float sigmaScale;
 };
 
 layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0) uniform texture3D densityMap;
@@ -199,7 +200,7 @@ float densityToSigma(float density) {
     float alpha = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(density, 0.5), 0.0).a;
     //float alpha = density;
     //alpha = max((density - threshold), 0.0) / (1.0 - threshold);
-    return max(alpha, 0.0000001);
+    return max(alpha * sigmaScale, 0.0000001);
 }
 
 RayTracingMaterial sampleMaterial(float density, vec3 gradient) {
@@ -411,6 +412,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
     ivec3 octreeVoxelPos = ivec3(uv * dim);
 
     float t = 0.0;
+    vec3 modelScaleWorldSpace = vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
     vec3 directionWorldSpace = mat3(model) * (ray.directionVolumeSpace * vec3(densityMapSize));
     float factor = 1.0 / length(directionWorldSpace);
 
@@ -422,21 +424,22 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
         float sigmaTCell = densityToSigma(octreeValue);
 
         float meanFreePath = 1.0 / sigmaTCell;
-        vec3 cellSize = 1.0 / vec3(mipSize(densityMapSize, octreeLevel + 1u));
+        vec3 cellSizeWorldSpace = (1.0 / vec3(mipSize(densityMapSize, octreeLevel + 1u))) * modelScaleWorldSpace;
 
-        if (octreeLevel > 0u && any(lessThan(vec3(meanFreePath), cellSize * increaseThreshold))) {
+        if (octreeLevel > 0u && any(lessThan(vec3(meanFreePath), cellSizeWorldSpace * increaseThreshold))) {
             octreeVoxelPos = octreeVoxelPosInChild(octreeLevel, octreeVoxelPos, prevUV, densityMapSize);
             octreeLevel--;
         } else if (octreeLevel < octreeLevels - 1u) {
             // If octree level < octreeLevels - 1 and level not reduced
-            vec3 parentCellSize = 1.0 / vec3(mipSize(densityMapSize, octreeLevel + 2u));
-            ivec3 parentVoxelPos = octreeVoxelPos / 2;
+            uvec3 parentDim = mipSize(densityMapSize, octreeLevel + 2u);
+            vec3 parentcellSizeWorldSpace = (1.0 / vec3(parentDim)) * modelScaleWorldSpace;
+            ivec3 parentVoxelPos = min(octreeVoxelPos / 2, ivec3(parentDim) - 1);
 
             float parentValue = texelFetch(sampler3D(densityMapMax, samplerNearest), parentVoxelPos, int(octreeLevel + 1u)).x;
             float parentCellSigmaT = densityToSigma(parentValue);
 
             float parentMeanFreePath = 1.0 / parentCellSigmaT;
-            if (all(greaterThan(vec3(parentMeanFreePath), parentCellSize * increaseThreshold))) {
+            if (all(greaterThan(vec3(parentMeanFreePath), parentcellSizeWorldSpace * increaseThreshold))) {
                 octreeVoxelPos = parentVoxelPos;
                 octreeLevel++;
                 sigmaTCell = parentCellSigmaT;

@@ -28,8 +28,8 @@ struct RayMarchParams {
     volume_clamp_radius: f32,
     threshold: f32,
     frame_id: u32,
+    sigma_scale: f32,
     _padding1: u32,
-    _padding2: u32,
 }
 
 impl Default for RayMarchParams {
@@ -44,6 +44,7 @@ impl Default for RayMarchParams {
             diverge_strength: 0.0,
             volume_clamp_radius: 0.45,
             threshold: 0.001,
+            sigma_scale: 800.0,
             ..Zeroable::zeroed()
         }
     }
