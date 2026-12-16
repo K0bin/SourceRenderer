@@ -147,10 +147,12 @@ impl VbaoPass {
             view_space_normals_srv.view(),
             TextureLayout::Sampled,
         );
+
+        // This is currently tuned for tiny objects
         cmd_buffer.set_push_constant_data(&[PushConsts {
-            sample_count: 4,
-            sample_radius: 3.0,
-            slice_count: 4,
+            sample_count: 20,
+            sample_radius: 0.10,
+            slice_count: 6,
             hit_thickness: 0.2,
         }]);
         cmd_buffer.finish_binding();
