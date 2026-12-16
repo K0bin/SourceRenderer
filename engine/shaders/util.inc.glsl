@@ -65,6 +65,24 @@ float halton(uint base, uint index) {
     return result;
 }
 
+mat4 scalingMat(vec3 s) {
+    return mat4(
+            s.x, 0.0, 0.0, 0.0,
+            0.0, s.y, 0.0, 0.0,
+            0.0, 0.0, s.z, 0.0,
+            0.0, 0.0, 0.0, 1.0
+    );
+}
+
+mat4 translationMat(vec3 t) {
+    return mat4(
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            t.x, t.y, t.z, 1.0
+    );
+}
+
 float linearizeDepth(float d, float zNear, float zFar) {
   //equivalent to: return 2.0 * zFar * zNear / (zNear + zFar - (2.0 * d - 1.0) * (zFar - zNear));
   return zNear * zFar / (zFar + d * (zNear - zFar));
