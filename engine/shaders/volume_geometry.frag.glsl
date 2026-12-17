@@ -164,7 +164,7 @@ vec4 shadeFragment(float densityNormalized, vec3 worldPosition, vec3 normal, out
     vec3 kS = fresnelSchlickRoughness(max(dot(normal, viewDir), 0.0), f0, roughness);
     vec3 kD = (vec3(1.0) - kS) * (1.0 - metalness);
 
-    radiance += kD * albedo * texture(samplerCube(envMapDiffuse, samplerLinear), normal).rgb;
+    radiance += kD * albedo * textureLod(samplerCube(envMapDiffuse, samplerLinear), normal, 1.0).rgb;
 
     // Image based lighting (specular)
     radiance += approximateSpecularIBL(f0, roughness, normal, viewDir);
@@ -177,11 +177,6 @@ vec4 shadeFragment(float densityNormalized, vec3 worldPosition, vec3 normal, out
     //color = vec4(min(albedo, vec3(0.1) * albedo + pbr(lightDir, viewDir, normal, vec3(0.025), albedo, vec3(15.0), 0.1, 0.8) * 0.6), 1.0);
     //color.a = in_density;
     //color.rgb = normal * 0.5 + 0.5;
-
-    //color.rgb = vec3(in_density) * 5.0;
-
-    //color.rgb = normal.rgb * 0.5 + vec3(0.5);
-    //color.rgb = normal.rgb;
 
     color.a = alpha;
     sssIntensity = clamp((1.0 - densityNormalized) * 0.33, 0.0, 1.0);
