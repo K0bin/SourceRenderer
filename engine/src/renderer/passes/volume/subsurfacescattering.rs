@@ -110,7 +110,7 @@ impl SSSPass {
             Vec4::new(0.00471691, 0.000184771, 5.07565e-005, 2.0),
         ];
 
-        let picked_kernel = &KERNEL_17;
+        let picked_kernel = &KERNEL_25;
 
         let shader_path = crate::renderer::shader_path!("subsurface_scattering.comp");
         let mut spec_consts = [SpecConstValue::None; SPEC_CONST_COUNT];
