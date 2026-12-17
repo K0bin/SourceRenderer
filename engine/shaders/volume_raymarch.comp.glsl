@@ -185,6 +185,7 @@ vec3 calculateGradient(vec3 densityMapUV, uvec3 densityMapSize) {
 
 float densityToSigma(float density) {
     float alpha = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(density, 0.5), 0.0).a;
+    //alpha = inverseLerp(threshold, 1.0, alpha - threshold);
     return max(alpha * sigmaScale, 0.0000001);
 }
 
@@ -421,7 +422,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
 
             float value01 = sigma / sigmaTCell;
 
-            if (value01 > rand(rngState)) {
+            if (value01 > rand(rngState) && density >= threshold) {
                 vec3 gradient = calculateGradient(sampleUV, densityMapSize);
                 vec3 normal = normalize(gradient);
 
