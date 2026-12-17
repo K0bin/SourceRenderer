@@ -169,7 +169,6 @@ void main() {
 
                 uvec3 pos = base + offset;
 
-                uvec3 sampleLocalPos = gl_LocalInvocationID + offset;
                 float density = texelFetch(sampler3D(densityImage, samplerNearest), ivec3(pos), int(lod)).x;
 
                 uint index = ((x + z) & 1u) + z * 2u + y * 4u;
