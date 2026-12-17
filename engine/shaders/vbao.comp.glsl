@@ -48,15 +48,19 @@ uint updateSectors(float minHorizon, float maxHorizon) {
 }
 
 uint horizonLoop(bool forward, vec2 rayOrigin, vec2 rayDir, vec3 viewSpacePos, vec3 viewSpaceNormal, vec3 revViewDir, float jitter, float n, uint occlusion, uvec2 depthMapSize, out vec3 lightingOut) {
-    const float sampleOffset = 0.01;
     float sideDir = 1.0 - float(!forward) * 2.0;
     vec3 lighting = vec3(0.0);
 
     for (uint currentSample = 0u; currentSample < sampleCount; currentSample++) {
         float sampleNoise = fract(jitter + float(currentSample) * 0.6180339887498948482);
-        float t = (float(currentSample) + sampleNoise) / float(sampleCount) + sampleOffset;
+        // currentSample + 1u because we never want to sample the origin itself.
+        float t = (float(currentSample + 1u) + sampleNoise) / float(sampleCount + 1u);
 
         vec2 sampleUV = rayOrigin + t * rayDir * sideDir;
+        // Avoid hitting the edges
+        sampleUV = max(2.5 / vec2(depthMapSize), sampleUV);
+        sampleUV = min(1.0 - 2.5 / vec2(depthMapSize), sampleUV);
+
         sampleUV = snapToTexel(sampleUV, depthMapSize);
 
         float sampleDepth = textureLod(sampler2D(depthMap, samplerNearest), sampleUV, 0).x;
@@ -118,6 +122,9 @@ vec4 getVisibility() {
     float sliceRotation = PI / float(sliceCount);
 
     vec2 sampleScale = (0.5 * sampleRadius * vec2(camera.proj[0][0], camera.proj[1][1])) / position.z;
+    // Make sure we don't sample the pixel itself
+    sampleScale = max(vec2(float(sampleCount + 1u)) / vec2(depthMapSize), sampleScale);
+
     float noise = randf(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y));
 
     // We create a circle orthogonal to our view vector (fragment -> camera direction) on our frag position.
@@ -153,7 +160,7 @@ vec4 getVisibility() {
     }
 
     visibility /= float(sliceCount);
-    lighting /= float(sliceCount * 2u); // 2 marching directions per slice
+    lighting /= float(sliceCount); // 2 marching directions per slice
 
     return vec4(lighting, visibility);
 }
