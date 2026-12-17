@@ -292,6 +292,7 @@ impl RenderPath for VolumeRenderer {
                         &params,
                         GeometryPass::DEPTH_TEXTURE_NAME,
                         GeometryPass::VIEW_SPACE_NORMALS_TEXTURE_NAME,
+                        true,
                     );
                 }
                 AmbientOcclusionOption::VBAO => {
@@ -303,6 +304,7 @@ impl RenderPath for VolumeRenderer {
                         GeometryPass::COLOR_TEXTURE_NAME,
                         GeometryPass::DEPTH_TEXTURE_NAME,
                         GeometryPass::VIEW_SPACE_NORMALS_TEXTURE_NAME,
+                        true,
                     );
                 }
                 AmbientOcclusionOption::None => {

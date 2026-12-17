@@ -69,6 +69,7 @@ impl VbaoPass {
         color_name: &str,
         depth_name: &str,
         view_space_normals_name: &str,
+        small_scale: bool,
     ) {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
@@ -149,11 +150,20 @@ impl VbaoPass {
         );
 
         // This is currently tuned for tiny objects
-        cmd_buffer.set_push_constant_data(&[PushConsts {
-            sample_count: 20,
-            sample_radius: 0.10,
-            slice_count: 6,
-            hit_thickness: 0.2,
+        cmd_buffer.set_push_constant_data(&[if small_scale {
+            PushConsts {
+                sample_count: 20,
+                sample_radius: 0.1,
+                slice_count: 6,
+                hit_thickness: 0.02,
+            }
+        } else {
+            PushConsts {
+                sample_count: 20,
+                sample_radius: 0.5,
+                slice_count: 4,
+                hit_thickness: 0.2,
+            }
         }]);
         cmd_buffer.finish_binding();
         let ssao_info = ssao_uav.texture().info();

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-
+use bytemuck::{Pod, Zeroable};
 use crate::graphics::*;
 use crate::renderer::asset::*;
 use crate::renderer::render_path::RenderPassParameters;
@@ -13,6 +13,15 @@ pub struct SsaoPass {
     blur_pipeline: ComputePipelineHandle,
     noise_texture_view: Arc<TextureView>,
     noise_sampler: Arc<Sampler>,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Zeroable, Pod)]
+struct PushConsts {
+    radius: f32,
+    bias: f32,
+    _padding0: u32,
+    _padding1: u32,
 }
 
 fn lerp(a: f32, b: f32, f: f32) -> f32 {
@@ -186,6 +195,7 @@ impl SsaoPass {
         pass_params: &RenderPassParameters<'_>,
         depth_name: &str,
         view_space_normals_name: &str,
+        small_scale: bool,
     ) {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
@@ -261,6 +271,19 @@ impl SsaoPass {
             view_space_normals_srv.view(),
             TextureLayout::Sampled,
         );
+        cmd_buffer.set_push_constant_data(&[if small_scale {
+            PushConsts {
+                radius: 0.3,
+                bias: 0.025,
+                ..Zeroable::zeroed()
+            }
+        } else {
+            PushConsts {
+                radius: 0.8,
+                bias: 0.025,
+                ..Zeroable::zeroed()
+            }
+        }]);
         cmd_buffer.finish_binding();
         let ssao_info = ssao_uav.texture().info();
         cmd_buffer.dispatch(

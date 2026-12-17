@@ -28,6 +28,11 @@ layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 5) uniform texture2D viewSp
 // https://learnopengl.com/Advanced-Lighting/SSAO
 // https://github.com/SaschaWillems/Vulkan/blob/master/data/shaders/glsl/ssao/ssao.frag
 
+layout(push_constant, std430) uniform PushConsts {
+    float radius;
+    float bias;
+};
+
 void main() {
   ivec2 outputPx = ivec2(gl_GlobalInvocationID.xy);
 
@@ -52,10 +57,7 @@ void main() {
   vec3 bitangent = cross(normal, tangent);
   mat3 TBN = mat3(tangent, bitangent, normal);
 
-  float bias = 0.025;
   float occlusion = 0.0;
-
-  const float radius = 0.8;
 
   for (uint i = 0; i < kernelSize; i++) {
     vec3 samplePos = TBN * samples[i].xyz;
