@@ -44,6 +44,12 @@ enum GeometryPassPipelineType {
     Opaque, NonOverlapping, Transparent, TransparentPrepass
 }
 
+enum GeometryDrawingMode {
+    Classic,
+    Mesh,
+    Degen,
+}
+
 struct GeometryPassPipelines<T : PipelineHandle, const PIPELINE_SHADER_STAGES: usize> {
     opaque: PipelinePermutations<T, PIPELINE_SHADER_STAGES>,
     non_overlapping: PipelinePermutations<T, PIPELINE_SHADER_STAGES>,
@@ -94,6 +100,7 @@ impl GeometryPassPipelines<MeshGraphicsPipelineHandle, 3> {
 
 pub struct GeometryPass {
     pipelines: GeometryPassPipelines<GraphicsPipelineHandle, 2>,
+    degen_pipelines: GeometryPassPipelines<GraphicsPipelineHandle, 2>,
     mesh_pipelines: Option<GeometryPassPipelines<MeshGraphicsPipelineHandle, 3>>,
     background_pipeline: GraphicsPipelineHandle,
 }
@@ -116,6 +123,7 @@ impl GeometryPass {
         let fs_path = crate::renderer::shader_path!("volume_geometry.frag");
         let ms_path = crate::renderer::shader_path!("marching_cubes.mesh");
         let ts_path = crate::renderer::shader_path!("marching_cubes.task");
+        let vs_path_degen = crate::renderer::shader_path!("volume_geometry_degen.vert");
 
         let ts_stage_path_opt = Some(PathPipelineShaderStage::empty_spec_consts(ts_path));
         let ms_stage_path = PathPipelineShaderStage::empty_spec_consts(ms_path);
@@ -357,6 +365,46 @@ impl GeometryPass {
             None
         };
 
+        let degen_pipelines = {
+            let pipeline_info_degen = GraphicsPipelineInfo {
+                primitive_type: PrimitiveType::Lines,
+                vs: PathPipelineShaderStage::empty_spec_consts(vs_path_degen),
+                ..pipeline_info.clone()
+            };
+            let pipeline = GraphicsPipelinePermutations::request(
+                assets, &pipeline_info_degen, &[], &fs_permutations);
+
+            let pipeline_info_degen_no_overlapping = GraphicsPipelineInfo {
+                primitive_type: PrimitiveType::Lines,
+                vs: PathPipelineShaderStage::empty_spec_consts(vs_path_degen),
+                ..pipeline_non_overlapping_info.clone()
+            };
+            let pipeline_non_overlapping = GraphicsPipelinePermutations::request(
+                assets, &pipeline_info_degen_no_overlapping, &[], &fs_permutations);
+
+            let pipeline_info_transparency_prepass = GraphicsPipelineInfo {
+                primitive_type: PrimitiveType::Lines,
+                vs: PathPipelineShaderStage::empty_spec_consts(vs_path_degen),
+                ..pipeline_transparency_prepass_info.clone()
+            };
+            let pipeline_transparent_prepass = GraphicsPipelinePermutations::request(
+                assets, &pipeline_info_transparency_prepass, &[], &[]);
+
+            let pipeline_info_degen_transparency = GraphicsPipelineInfo {
+                primitive_type: PrimitiveType::Lines,
+                vs: PathPipelineShaderStage::empty_spec_consts(vs_path_degen),
+                ..pipeline_transparency_info.clone()
+            };
+            let pipeline_transparency = GraphicsPipelinePermutations::request(
+                assets, &pipeline_info_degen_transparency, &[], &fs_permutations);
+
+            GeometryPassPipelines {
+                opaque: pipeline,
+                non_overlapping: pipeline_non_overlapping,
+                transparent: pipeline_transparency,
+                transparent_prepass: pipeline_transparent_prepass,
+            }
+        };
 
         let background_vs_path = shader_path!("fullscreen_quad.vert");
         let background_fs_path = shader_path!("background.frag");
@@ -417,6 +465,7 @@ impl GeometryPass {
             },
             mesh_pipelines,
             background_pipeline,
+            degen_pipelines,
         }
     }
 
@@ -699,7 +748,7 @@ impl GeometryPass {
         cmd_buffer.bind_sampling_view(
             BindingFrequency::Frequent,
             0u32,
-            env_map_specular.view(),
+            env_map_diffuse.view(),
             TextureLayout::Sampled,
         );
         cmd_buffer.finish_binding();
