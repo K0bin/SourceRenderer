@@ -33,11 +33,6 @@ layout(push_constant, std430) uniform SSAOKernel {
     float hitThickness;
 };
 
-// https://blog.demofox.org/2022/01/01/interleaved-gradient-noise-a-different-kind-of-low-discrepancy-sequence/
-float randf(int x, int y) {
-    return mod(52.9829189 * mod(0.06711056 * float(x) + 0.00583715 * float(y), 1.0), 1.0);
-}
-
 // https://cdrinmatane.github.io/posts/ssaovb-code/
 const uint sectorCount = 32u;
 uint updateSectors(float minHorizon, float maxHorizon) {
@@ -125,7 +120,7 @@ vec4 getVisibility() {
     // Make sure we don't sample the pixel itself
     sampleScale = max(vec2(float(sampleCount + 1u)) / vec2(depthMapSize), sampleScale);
 
-    float noise = randf(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y));
+    float noise = ignRandomF(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y));
 
     // We create a circle orthogonal to our view vector (fragment -> camera direction) on our frag position.
     // Turn it into slices. Each slice is a ray outwards.

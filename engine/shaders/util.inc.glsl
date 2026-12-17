@@ -35,7 +35,7 @@ uint minComponent(uvec3 v) {
 }
 
 
-uint nextRandom(inout uint state) {
+uint pcgpRandom(inout uint state) {
     state = state * 747796405u + 2891336453u;
     uint result = ((state >> ((state >> 28) + 4u)) ^ state) * 277803737u;
     result = (result >> 22) ^ result;
@@ -43,14 +43,19 @@ uint nextRandom(inout uint state) {
 }
 
 // Returns a random value in range [0, 1)
-float rand(inout uint state) {
-    return float(nextRandom(state)) / 4294967296.0; // 2^32
+float pcgpRandomF(inout uint state) {
+    return float(pcgpRandom(state)) / 4294967296.0; // 2^32
 }
 
-vec2 randomPointInCircle(inout uint rngState) {
-    float angle = 2.0 * PI * rand(rngState);
+// https://blog.demofox.org/2022/01/01/interleaved-gradient-noise-a-different-kind-of-low-discrepancy-sequence/
+float ignRandomF(int x, int y) {
+    return mod(52.9829189 * mod(0.06711056 * float(x) + 0.00583715 * float(y), 1.0), 1.0);
+}
+
+vec2 pcgRandomPointInCircle(inout uint rngState) {
+    float angle = 2.0 * PI * pcgpRandomF(rngState);
     vec2 pointInCircle = vec2(cos(angle), sin(angle));
-    return pointInCircle * sqrt(rand(rngState));
+    return pointInCircle * sqrt(pcgpRandomF(rngState));
 }
 
 float halton(uint base, uint index) {

@@ -389,7 +389,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
 
         dim = mipSize(densityMapSize, octreeLevel + 1u);
 
-        float dist = -log(1.0 - rand(rngState)) / sigmaTCell;
+        float dist = -log(1.0 - pcgpRandomF(rngState)) / sigmaTCell;
         float step = dist * factor;
 
         // Step not further than current cell
@@ -421,7 +421,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
 
             float value01 = sigma / sigmaTCell;
 
-            if (value01 > rand(rngState) && density >= threshold) {
+            if (value01 > pcgpRandomF(rngState) && density >= threshold) {
                 vec3 gradient = calculateGradient(sampleUV, densityMapSize);
                 vec3 normal = normalize(gradient);
 
@@ -467,9 +467,9 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
         a = max(0.0000001, a);
 
         float pBRDF = a * (1.0 - exp(-sd * length(hit.gradient)));
-        vec2 random = vec2(rand(rngState), rand(rngState));
+        vec2 random = vec2(pcgpRandomF(rngState), pcgpRandomF(rngState));
 
-        if (pBRDF > rand(rngState) || true) {
+        if (pBRDF > pcgpRandomF(rngState)) {
             // Surface scattering
             if (dot(ray.directionWorldSpace, normalWorldSpace) > 0.0) {
                 position = hit.hitPointVolumeSpace;
@@ -478,7 +478,7 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
 
             vec3 nextFactor;
             vec3 nextDirectionWorldSpace;
-            if (rand(rngState) < 2.0 / 3.0) {
+            if (pcgpRandomF(rngState) < 2.0 / 3.0) {
                 nextDirectionWorldSpace = sampleDiffuseMicrofacetBRDF(-ray.directionWorldSpace, normalWorldSpace, hit.material, random, nextFactor);
                 ray.type = RayTypeDiffuse;
                 nextFactor *= 3.0 / 2.0;
@@ -506,7 +506,7 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
         if (i > 3u) {
             float pExtinct = clamp(1.0 - max(max(throughput.r, throughput.g), throughput.b), 0.0, 1.0);
 
-            if (rand(rngState) < pExtinct) {
+            if (pcgpRandomF(rngState) < pExtinct) {
                 return vec3(0.0);
             } else {
                 throughput /= (1.0 - pExtinct);
@@ -536,7 +536,7 @@ void main() {
     uint rngState = pixelIndex + frameId * 719393u;
 
     uvec3 densityMapSize = textureSize(sampler3D(densityMap, samplerNearest), 0);
-    vec2 jitter = randomPointInCircle(rngState) * divergeStrength;
+    vec2 jitter = pcgRandomPointInCircle(rngState) * divergeStrength;
     Ray ray = makeRay(uv, translationMat(vec3(-0.5)) * scalingMat(vec3(1.0) / vec3(densityMapSize)) * invModel, pixelOffset, jitter);
 
     vec4 result;
