@@ -49,11 +49,10 @@ struct Ray {
 };
 
 struct RayTracingMaterial {
-    vec3 color;
+    vec3 albedo;
     float roughness;
-    float metallic;
+    float metalness;
     float alpha;
-    float reflectance;
 };
 
 struct HitInfo {
@@ -193,19 +192,18 @@ RayTracingMaterial sampleMaterial(float density, vec3 gradient) {
     vec4 albedoAndAlpha = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(density, 0.0), 0.0);
 
     RayTracingMaterial material;
-    material.color = albedoAndAlpha.rgb;
+    material.albedo = albedoAndAlpha.rgb;
     material.alpha = albedoAndAlpha.a;
     material.roughness = textureLod(sampler2D(roughnessTransferFunction, samplerLinear), vec2(density, 0.0), 0.0).r;
-    material.metallic = textureLod(sampler2D(metalnessTransferFunction, samplerLinear), vec2(density, 0.0), 0.0).r;
-    material.reflectance = sqrt(f0.x / 0.16);   // the HLSL BRDFs compute f0 = 0.16 * reflectance^2; this reproduces the f0 push constant
+    material.metalness = textureLod(sampler2D(metalnessTransferFunction, samplerLinear), vec2(density, 0.0), 0.0).r;
     return material;
 }
 
 uvec3 mipSize(uvec3 mipZeroSize, uint level) {
     return uvec3(
-            max(1u, mipZeroSize.x >> level),
-            max(1u, mipZeroSize.y >> level),
-            max(1u, mipZeroSize.z >> level)
+        max(1u, mipZeroSize.x >> level),
+        max(1u, mipZeroSize.y >> level),
+        max(1u, mipZeroSize.z >> level)
     );
 }
 
@@ -270,72 +268,40 @@ vec3 samplePhaseHG(vec3 direction, float g, vec2 random) {
     return getNormalMat(direction) * vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
 }
 
-float disneyDiffuseFactor(float NoV, float NoL, float VoH, float roughness) {
-    float alpha = roughness * roughness;
-    float FD90 = 0.5 + 2.0 * alpha * VoH * VoH;
-    float F_in = fresnelSchlick90(NoL, 1.0, FD90);
-    float F_out = fresnelSchlick90(NoV, 1.0, FD90);
-    return F_in * F_out;
+vec3 sampleSpecularMicrofacetBRDF(vec3 viewDir, vec3 normal, RayTracingMaterial mat, vec2 random, out vec3 nextFactor) {
+    vec3 localHalfway = sampleDirGGX(random, mat.roughness);
+    vec3 halfway = getNormalMat(normal) * localHalfway;
+    vec3 lightDir = reflect(-viewDir, halfway);
+
+    float g = geometrySmith(normal, viewDir, lightDir, mat.roughness, false);
+    vec3 f = fresnelSchlick(max(dot(halfway, viewDir), 0.0), f0);
+    float nDotH = max(dot(normal, halfway), 0.0);
+    float vDotH = max(dot(viewDir, halfway), 0.0);
+    float nDotV = max(dot(normal, viewDir), 0.0);
+
+    vec3 kS = f;
+    vec3 specular = (vDotH * g * f) / max(nDotH * nDotV, 0.0001);
+
+    float nDotL = max(dot(normal, lightDir), 0.0);
+    nextFactor = specular * nDotL;
+    return lightDir;
 }
 
-vec3 sampleSpecularMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial mat, in vec2 random, out vec3 nextFactor) {
-    // important sample GGX
-    // pdf = D * cos(theta) * sin(theta)
-    vec3 localH = sampleDirGGX(random, mat.roughness);   // pbr.inc.glsl, same maths as the HLSL
-    vec3 H = getNormalMat(N) * localH;                   // util.inc.glsl, HLSL getNormalSpace
-
-    vec3 L = reflect(-V, H);
-
-    // all required dot products
-    float NoV = clamp(dot(N, V), 0.0, 1.0);
-    float NoL = clamp(dot(N, L), 0.0, 1.0);
-    float NoH = clamp(dot(N, H), 0.0, 1.0);
-    float VoH = clamp(dot(V, H), 0.0, 1.0);
-
-    // F0 for dielectics in range [0.0, 0.16]
-    // default FO is (0.16 * 0.5^2) = 0.04
-    vec3 f0 = vec3(0.16 * (mat.reflectance * mat.reflectance));
-    // in case of metals, baseColor contains F0
-    f0 = mix(f0, mat.color, mat.metallic);
-
-    // specular microfacet (cook-torrance) BRDF
-    vec3 F = fresnelSchlick(VoH, f0);                        // pbr.inc.glsl
-    float D = distributionGGX(N, H, mat.roughness);          // pbr.inc.glsl, HLSL D_GGX
-    // HLSL G_Smith: Schlick-GGX with the Disney roughness remap r = 0.5 + 0.5 * roughness and NoV/NoL clamped to 0.001
-    float G = geometrySmithBasic(max(NoV, 0.001), max(NoL, 0.001), 0.5 + 0.5 * mat.roughness);
-    nextFactor = F * G * VoH / max(NoH * NoV, 0.001);
-
-    return L;
-}
-
-vec3 sampleDiffuseMicrofacetBRDF(in vec3 V, in vec3 N, in RayTracingMaterial mat, in vec2 random, out vec3 nextFactor) {
-    // important sampling diffuse
-    // pdf = cos(theta) * sin(theta) / PI
-    // sampled indirect diffuse direction in normal space (pbr.inc.glsl; HLSL: theta from random.y, phi from random.x)
+vec3 sampleDiffuseMicrofacetBRDF(vec3 viewDir, vec3 normal, RayTracingMaterial mat, vec2 random, out vec3 nextFactor) {
     vec3 localDiffuseDir = sampleDirCosine(vec2(random.y, random.x));
-    vec3 L = getNormalMat(N) * localDiffuseDir;   // util.inc.glsl, HLSL getNormalSpace
+    vec3 lightDir = getNormalMat(normal) * localDiffuseDir;
+    vec3 halfway = normalize(viewDir + lightDir);
 
-    // half vector
-    vec3 H = normalize(V + L);
-    float VoH = clamp(dot(V, H), 0.0, 1.0);
-    float NoV = clamp(dot(N, V), 0.0, 1.0);
-    float NoL = clamp(dot(N, L), 0.0, 1.0);
+    vec3 surfaceF0 = mix(f0, mat.albedo, mat.metalness);
+    vec3 f = fresnelSchlick(max(dot(halfway, viewDir), 0.0), surfaceF0);
 
-    // F0 for dielectics in range [0.0, 0.16]
-    // default FO is (0.16 * 0.5^2) = 0.04
-    vec3 f0 = vec3(0.16 * (mat.reflectance * mat.reflectance));
-    // in case of metals, baseColor contains F0
-    f0 = mix(f0, mat.color, mat.metallic);
-    vec3 F = fresnelSchlick(VoH, f0);
+    vec3 kS = f;
+    vec3 kD = vec3(1.0) - kS;
+    kD *= 1.0 - mat.metalness;
 
-    //vec3 notSpec = vec3(1.0, 1.0, 1.0) - F; // if not specular, use as diffuse
-    //notSpec *= (1.0 - metallicness); // no diffuse for metals
-
-    float disney = disneyDiffuseFactor(NoV, NoL, VoH, mat.roughness);
-
-    nextFactor = disney * (1.0 - mat.metallic) * mat.color;
-
-    return L;
+    float nDotL = max(dot(normal, lightDir), 0.0);
+    nextFactor = kD * mat.albedo;
+    return lightDir;
 }
 
 mat3 angleAxis3x3(float angle, vec3 axis) {
@@ -372,7 +338,7 @@ vec4 sampleEnvironment(vec3 directionWorldSpace, uint rayType) {
 
 const uint MaxSteps = 300u;
 HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint densityMapMips, inout uint rngState) {
-    HitInfo hitInfo = HitInfo(false, 0.0, vec3(0.0), vec3(0.0), vec3(0.0), RayTracingMaterial(vec3(0.0), 0.0, 0.0, 0.0, 0.0), false);
+    HitInfo hitInfo = HitInfo(false, 0.0, vec3(0.0), vec3(0.0), vec3(0.0), RayTracingMaterial(vec3(0.0), 0.0, 0.0, 0.0), false);
 
     uint octreeLevels = densityMapMips - 1u; // The min/max textures don't have the highest resolution level.
 
@@ -436,7 +402,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
             t += maxStep;
 
             if (isInvalid(octreeVoxelPos, octreeLevel, densityMapSize)) {
-                hitInfo.material.color = vec3(i / float(MaxSteps));
+                hitInfo.material.albedo = vec3(i / float(MaxSteps));
                 return hitInfo;
             }
         } else {
@@ -445,7 +411,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
             vec3 samplePos = position + ray.directionVolumeSpace * t;
 
             if (!inVolumeBoundsVolumeSpace(samplePos)) {
-                hitInfo.material.color = vec3(i / float(MaxSteps));
+                hitInfo.material.albedo = vec3(i / float(MaxSteps));
                 return hitInfo;
             }
 
@@ -455,7 +421,7 @@ HitInfo deltaTrackOctree(vec3 position, Ray ray, uvec3 densityMapSize, uint dens
 
             float value01 = sigma / sigmaTCell;
 
-            if (value01 > rand(rngState) && density >= threshold) {
+            if (value01 > rand(rngState)) {
                 vec3 gradient = calculateGradient(sampleUV, densityMapSize);
                 vec3 normal = normalize(gradient);
 
@@ -533,7 +499,7 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
             ray.directionWorldSpace = nextDirectionWorldSpace;
             ray.directionVolumeSpace = normalize((mat3(invModel) * nextDirectionWorldSpace) * invDensityMapSize);
             ray.type = RayTypeDiffuse;
-            throughput *= pow(hit.material.color, vec3(0.5)); // pow for better look (reduce color loss)
+            throughput *= pow(hit.material.albedo, vec3(0.5)); // pow for better look (reduce color loss)
         }
 
         // Russian roulette
