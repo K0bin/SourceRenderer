@@ -274,17 +274,18 @@ vec3 sampleSpecularMicrofacetBRDF(vec3 viewDir, vec3 normal, RayTracingMaterial 
     vec3 halfway = getNormalMat(normal) * localHalfway;
     vec3 lightDir = reflect(-viewDir, halfway);
 
-    float g = geometrySmith(normal, viewDir, lightDir, mat.roughness, false);
-    vec3 f = fresnelSchlick(max(dot(halfway, viewDir), 0.0), f0);
     float nDotH = max(dot(normal, halfway), 0.0);
     float vDotH = max(dot(viewDir, halfway), 0.0);
     float nDotV = max(dot(normal, viewDir), 0.0);
 
+    vec3 surfaceF0 = mix(f0, mat.albedo, mat.metalness);
+    float g = geometrySmith(normal, viewDir, lightDir, mat.roughness, false);
+    vec3 f = fresnelSchlick(vDotH, surfaceF0);
+
     vec3 kS = f;
     vec3 specular = (vDotH * g * f) / max(nDotH * nDotV, 0.0001);
 
-    float nDotL = max(dot(normal, lightDir), 0.0);
-    nextFactor = specular * nDotL;
+    nextFactor = specular;
     return lightDir;
 }
 
@@ -293,14 +294,12 @@ vec3 sampleDiffuseMicrofacetBRDF(vec3 viewDir, vec3 normal, RayTracingMaterial m
     vec3 lightDir = getNormalMat(normal) * localDiffuseDir;
     vec3 halfway = normalize(viewDir + lightDir);
 
-    vec3 surfaceF0 = mix(f0, mat.albedo, mat.metalness);
-    vec3 f = fresnelSchlick(max(dot(halfway, viewDir), 0.0), surfaceF0);
+    vec3 f = fresnelSchlick(max(dot(halfway, viewDir), 0.0), f0);
 
     vec3 kS = f;
     vec3 kD = vec3(1.0) - kS;
     kD *= 1.0 - mat.metalness;
 
-    float nDotL = max(dot(normal, lightDir), 0.0);
     nextFactor = kD * mat.albedo;
     return lightDir;
 }
@@ -470,7 +469,7 @@ vec3 trace(vec3 position, Ray ray, inout uint rngState) {
         float pBRDF = a * (1.0 - exp(-sd * length(hit.gradient)));
         vec2 random = vec2(rand(rngState), rand(rngState));
 
-        if (pBRDF > rand(rngState)) {
+        if (pBRDF > rand(rngState) || true) {
             // Surface scattering
             if (dot(ray.directionWorldSpace, normalWorldSpace) > 0.0) {
                 position = hit.hitPointVolumeSpace;

@@ -152,22 +152,22 @@ vec4 shadeFragment(float densityNormalized, vec3 worldPosition, vec3 normal, out
     float roughness = textureLod(sampler2D(roughnessTransferFunction, samplerLinear), vec2(densityNormalized, 0.0), 0.0).r;
     float metalness = textureLod(sampler2D(metalnessTransferFunction, samplerLinear), vec2(densityNormalized, 0.0), 0.0).r;
 
-    vec3 surfaceF0 = mix(f0, albedo, metalness);
     vec3 radiance = vec3(0.0);
 
     // Direct lighting
     vec3 lightDir = normalize(-vec3(0.1, 1.0, 0.3));
     vec3 viewDir = normalize(camera.position.xyz - worldPosition);
     vec3 lightPower = vec3(0.5);
-    //radiance += pbr(lightDir, viewDir, normal.xyz, surfaceF0, albedo, lightPower, roughness, metalness, true);
+    //radiance += pbr(lightDir, viewDir, normal.xyz, f0, albedo, lightPower, roughness, metalness, true);
 
     // Image based lighting (diffuse)
-    vec3 rhoDiffuse = (1.0 - metalness) * albedo;
-    rhoDiffuse *= vec3(1.0) - surfaceF0;
-    radiance += rhoDiffuse * texture(samplerCube(envMapDiffuse, samplerLinear), normal).rgb;
+    vec3 kS = fresnelSchlickRoughness(max(dot(normal, viewDir), 0.0), f0, roughness);
+    vec3 kD = (vec3(1.0) - kS) * (1.0 - metalness);
+
+    radiance += kD * albedo * texture(samplerCube(envMapDiffuse, samplerLinear), normal).rgb;
 
     // Image based lighting (specular)
-    radiance += approximateSpecularIBL(surfaceF0, roughness, normal, viewDir);
+    radiance += approximateSpecularIBL(f0, roughness, normal, viewDir);
 
     vec4 color = vec4(0.0);
     color.rgb = radiance;

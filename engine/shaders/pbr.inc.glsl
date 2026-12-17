@@ -79,12 +79,32 @@ float fresnelSchlick(float cosTheta, float f0) {
     return fresnelSchlick90(cosTheta, 1.0, f0);
 }
 
+float fresnelSchlickRoughness90(float cosTheta, float f90, float f0, float roughness)
+{
+    return f0 + (max(f90 - roughness, f0) - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+float fresnelSchlickRoughness(float cosTheta, float f0, float roughness)
+{
+    return fresnelSchlickRoughness90(cosTheta, 1.0, f0, roughness);
+}
+
 vec3 fresnelSchlick90(float cosTheta, vec3 f90, vec3 f0) {
     return f0 + (f90 - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
 }
 
 vec3 fresnelSchlick(float cosTheta, vec3 f0) {
   return fresnelSchlick90(cosTheta, vec3(1.0), f0);
+}
+
+vec3 fresnelSchlickRoughness90(float cosTheta, vec3 f90, vec3 f0, float roughness)
+{
+    return f0 + (max(f90 - vec3(roughness), f0) - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+vec3 fresnelSchlickRoughness(float cosTheta, vec3 f0, float roughness)
+{
+    return fresnelSchlickRoughness90(cosTheta, vec3(1.0), f0, roughness);
 }
 
 // https://gpuopen.com/download/Bounded_VNDF_Sampling_for_Smith-GGX_Reflections.pdf
