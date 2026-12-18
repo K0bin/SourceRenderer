@@ -91,6 +91,8 @@ vec4 rayMarchPositionInMip(vec3 startPosNormalized, uint targetLod) {
     vec3 bbMin = min(pos1Normalized, pos2Normalized);
     vec3 bbMax = max(pos1Normalized, pos2Normalized);
 
+    // High res geometry is not guaranteed to be within the bounding box of the low res one.
+    // So extend the marching area by 1 (low-res) voxel in both directions.
     bbMin -= vec3(1.0) / geometryTexSize;
     bbMax += vec3(1.0) / geometryTexSize;
 
@@ -114,6 +116,7 @@ vec4 rayMarchPositionInMip(vec3 startPosNormalized, uint targetLod) {
     float tTexExit = min(tTexMax.x, min(tTexMax.y, tTexMax.z));
 
     tEnter = max(tEnter, tTexEnter);
+    tEnter = max(tEnter, 0.0);
     tExit = min(tExit, tTexExit);
 
     // tEnter must be <= tExit
