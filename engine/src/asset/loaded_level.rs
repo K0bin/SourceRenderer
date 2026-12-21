@@ -3,27 +3,26 @@ use std::any::{
     TypeId,
 };
 use std::marker::PhantomPinned;
+use std::mem::MaybeUninit;
 use std::ops::Deref;
 use std::pin::Pin;
 
-use bevy_ecs::entity::Entity;
-use bevy_ecs::prelude::ChildOf;
-use bevy_ecs::system::Commands;
-use bevy_transform::components::Transform;
-use bumpalo::boxed::Box;
-use bumpalo::collections::Vec;
-use bumpalo::Bump;
 use crate::renderer::{
     DirectionalLightComponent,
     PointLightComponent,
     StaticRenderableComponent,
 };
+use bevy_ecs::entity::Entity;
+use bevy_ecs::prelude::ChildOf;
+use bevy_ecs::system::Commands;
+use bevy_transform::components::Transform;
+use bumpalo::Bump;
 
 #[derive(Clone)]
 pub struct LoadedEntityParent(pub usize);
 
 pub struct LoadedEntity<'a> {
-    components: Vec<'a, Box<'a, dyn Any>>,
+    components: Vec<Box<dyn Any, &'a Bump>, &'static Bump>,
 }
 
 struct BumpUnpin {
@@ -41,8 +40,8 @@ impl Deref for BumpUnpin {
 
 pub struct LevelData {
     total_component_count: usize,
-    entities: Vec<'static, LoadedEntity<'static>>,
-    bump: Pin<std::boxed::Box<BumpUnpin>>,
+    entities: MaybeUninit<Vec<LoadedEntity<'static>, &'static Bump>>,
+    bump: Pin<Box<BumpUnpin>>,
 }
 
 unsafe impl Send for LevelData {}
@@ -51,21 +50,20 @@ unsafe impl Sync for LevelData {}
 impl LevelData {
     pub fn new(estimated_allocation_size: usize, estimated_entity_count: usize) -> Self {
         let bump = Bump::with_capacity(estimated_allocation_size);
-        let static_bump: &'static Bump = unsafe { std::mem::transmute(&bump) };
         let mut new_loaded_level = Self {
             total_component_count: 0,
             bump: std::boxed::Box::pin(BumpUnpin {
                 _unpinned: PhantomPinned,
                 bump,
             }),
-            entities: Vec::new_in(static_bump), // Vec does not allocate until it gets entries
+            entities: MaybeUninit::uninit(),
         };
 
         let static_bump: &'static Bump = unsafe {
             let bump_ref = new_loaded_level.bump.as_ref().get_ref();
             std::mem::transmute(bump_ref)
         };
-        new_loaded_level.entities = Vec::with_capacity_in(estimated_entity_count, static_bump);
+        new_loaded_level.entities = MaybeUninit::new(Vec::with_capacity_in(estimated_entity_count, static_bump));
         new_loaded_level
     }
 
@@ -74,27 +72,29 @@ impl LevelData {
             let bump_ref = self.bump.as_ref().get_ref();
             std::mem::transmute(bump_ref)
         };
-        let index = self.entities.len();
+        let entities = unsafe { self.entities.assume_init_mut() };
+        let index = entities.len();
         let components = Vec::with_capacity_in(estimated_component_count, static_bump);
         let entity = LoadedEntity { components };
-        self.entities.push(entity);
+        entities.push(entity);
         index
     }
 
-    pub fn push_component<T: Any>(&mut self, entity_index: usize, component: T) {
-        let entity = &mut self.entities[entity_index];
+    pub fn push_component<T: Any + Send>(&mut self, entity_index: usize, component: T) {
+        let entities = unsafe { self.entities.assume_init_mut() };
+        let entity = &mut entities[entity_index];
         let static_bump: &'static Bump = unsafe {
             let bump_ref = self.bump.as_ref().get_ref();
             std::mem::transmute(bump_ref)
         };
-        let alloced_component: &'static mut T = static_bump.alloc(component);
-        let boxed_component: Box<'static, dyn Any> = unsafe { Box::from_raw(alloced_component) };
-        entity.components.push(boxed_component);
+        let boxed = Box::new_in(component, static_bump);
+        entity.components.push(boxed);
         self.total_component_count += 1;
     }
 
     pub fn get_component_mut<T: Any>(&mut self, entity_index: usize) -> Option<&mut T> {
-        let entity = &mut self.entities[entity_index];
+        let entities = unsafe { self.entities.assume_init_mut() };
+        let entity = &mut entities[entity_index];
         for component in &mut entity.components {
             let component_type_id = component.as_ref().type_id();
             let expected_type_id = TypeId::of::<T>();
@@ -107,7 +107,8 @@ impl LevelData {
 
     #[inline(always)]
     pub fn entity_count(&self) -> usize {
-        self.entities.len()
+        let entities = unsafe { self.entities.assume_init_ref() };
+        entities.len()
     }
 
     #[inline(always)]
@@ -121,13 +122,20 @@ impl LevelData {
     }
 
 
-    pub fn import_into_world(&self, root_entity: Entity, commands: &mut Commands) {
-        let mut ecs_entities = Vec::<(Entity, Option<LoadedEntityParent>)>::with_capacity_in(
-            self.entities.len(),
-            &self.bump,
+    pub fn import_into_world(&mut self, root_entity: Entity, commands: &mut Commands) {
+        let bump_ref = &self.bump.as_ref().bump;
+        let static_bump_ref: &'static Bump = unsafe { std::mem::transmute(bump_ref) };
+
+        let entities = unsafe { self.entities.assume_init_ref() };
+
+        // We allocate with the bump allocator here, that's why the function is on &mut. Otherwise it could race because
+        // we make LevelData sync.
+        let mut ecs_entities = Vec::<(Entity, Option<LoadedEntityParent>), &'static Bump>::with_capacity_in(
+            entities.len(),
+            static_bump_ref,
         );
 
-        for loaded_entity in &self.entities {
+        for loaded_entity in entities {
             let mut parent = Option::<LoadedEntityParent>::None;
             let mut entity = commands.spawn(());
             for loaded_component in &loaded_entity.components {
@@ -170,9 +178,17 @@ impl LevelData {
         }
     }
 
-    fn loaded_component_into<T: Any + Sized + Clone>(component: &Box<dyn Any>) -> T {
+    fn loaded_component_into<T: Any + Sized + Clone>(component: &Box<dyn Any, &'static Bump>) -> T {
         let any_ref = component.as_ref();
         let t_ref = any_ref.downcast_ref::<T>().unwrap();
         t_ref.clone()
+    }
+}
+
+impl Drop for LevelData {
+    fn drop(&mut self) {
+        unsafe {
+            self.entities.assume_init_drop();
+        }
     }
 }

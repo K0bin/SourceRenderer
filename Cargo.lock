@@ -309,7 +309,7 @@ dependencies = [
  "bevy_tasks",
  "bevy_utils",
  "bitflags",
- "bumpalo",
+ "bumpalo 3.20.3",
  "concurrent-queue",
  "derive_more",
  "fixedbitset",
@@ -650,6 +650,11 @@ name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
+
+[[package]]
+name = "bumpalo"
+version = "3.21.0"
+source = "git+https://github.com/fitzgen/bumpalo.git?rev=88246e782d533dd9c11ae9e90b8b3d699af284de#88246e782d533dd9c11ae9e90b8b3d699af284de"
 
 [[package]]
 name = "bytemuck"
@@ -3036,7 +3041,7 @@ dependencies = [
  "bitflags",
  "bitset-core",
  "build-util",
- "bumpalo",
+ "bumpalo 3.21.0",
  "bytemuck",
  "crossbeam-channel",
  "crossbeam-utils",
@@ -3672,7 +3677,7 @@ version = "0.2.129"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6f501a8bc3719dba86ef8ae4728879c08001bea749eb1333ac5b91e040e2a6b7"
 dependencies = [
- "bumpalo",
+ "bumpalo 3.20.3",
  "proc-macro2",
  "quote",
  "syn 3.0.6",
@@ -3990,7 +3995,7 @@ version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f05cd8797d63865425ff89b5c4a48804f35ba0ce8d125800027ad6017d2b5249"
 dependencies = [
- "bumpalo",
+ "bumpalo 3.20.3",
  "crc32fast",
  "log",
  "simd-adler32",

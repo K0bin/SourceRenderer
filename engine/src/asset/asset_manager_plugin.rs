@@ -81,7 +81,7 @@ fn receive_level_system(
 
     let mut level_opt: Option<LoadedAssetData> = asset_manager.receive_asset_data(AssetTypeGroup::Level);
     while let Some(LoadedAssetData {
-                       data: AssetData::Level(level),
+                       data: AssetData::Level(mut level),
                        handle,
                        ..
                    }) = level_opt {
@@ -101,15 +101,15 @@ fn receive_level_system(
     }
 }
 
-fn load_level_system(mut commands: Commands, entities: Query<(Entity, &PlacedLevel, Option<&Transform>), Added<PlacedLevel>>, templates: Res<LevelTemplates>) {
+fn load_level_system(mut commands: Commands, entities: Query<(Entity, &PlacedLevel, Option<&Transform>), Added<PlacedLevel>>, mut templates: ResMut<LevelTemplates>) {
     for (entity, placed_level, transform_opt) in entities {
         if transform_opt.is_none() {
             commands.entity(entity).insert(Transform::default());
+        }
 
-            let level_data = templates.0.get(&placed_level.0);
-            if let Some(level) = level_data {
-                level.import_into_world(entity, &mut commands);
-            }
+        let level_data = templates.0.remove(&placed_level.0);
+        if let Some(mut level) = level_data {
+            level.import_into_world(entity, &mut commands);
         }
     }
 }
