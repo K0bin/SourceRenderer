@@ -272,14 +272,14 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
             });
         }
 
-        let mut supported_features: vk::PhysicalDeviceFeatures2 = Default::default();
-        let mut supported_features_11: vk::PhysicalDeviceVulkan11Features = Default::default();
-        let mut supported_features_12: vk::PhysicalDeviceVulkan12Features = Default::default();
-        let mut supported_features_13: vk::PhysicalDeviceVulkan13Features = Default::default();
-        let mut properties: vk::PhysicalDeviceProperties2 = Default::default();
-        let mut properties_11: vk::PhysicalDeviceVulkan11Properties = Default::default();
-        let mut properties_12: vk::PhysicalDeviceVulkan12Properties = Default::default();
-        let mut properties_13: vk::PhysicalDeviceVulkan13Properties = Default::default();
+        let mut supported_features = vk::PhysicalDeviceFeatures2::default();
+        let mut supported_features_11 = vk::PhysicalDeviceVulkan11Features::default();
+        let mut supported_features_12 = vk::PhysicalDeviceVulkan12Features::default();
+        let mut supported_features_13 = vk::PhysicalDeviceVulkan13Features::default();
+        let mut properties = vk::PhysicalDeviceProperties2::default();
+        let mut properties_11 = vk::PhysicalDeviceVulkan11Properties::default();
+        let mut properties_12 = vk::PhysicalDeviceVulkan12Properties::default();
+        let mut properties_13 = vk::PhysicalDeviceVulkan13Properties::default();
         let mut properties_rt_pipeline =
             vk::PhysicalDeviceRayTracingPipelinePropertiesKHR::default();
         let mut properties_host_image_copy =
@@ -299,9 +299,9 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
         let mut properties_mesh_shader = vk::PhysicalDeviceMeshShaderPropertiesEXT::default();
         let mut supported_features_shader_atomic_float =
             vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default();
-        let mut supported_features_unified_layouts: vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR = Default::default();
-        let mut _supported_properties_float_controls: vk::PhysicalDeviceFloatControlsProperties = Default::default();
-        let mut supported_features_float_controls2: vk::PhysicalDeviceShaderFloatControls2Features = Default::default();
+        let mut supported_features_unified_layouts = vk::PhysicalDeviceUnifiedImageLayoutsFeaturesKHR::default();
+        let mut _supported_properties_float_controls = vk::PhysicalDeviceFloatControlsProperties::default();
+        let mut supported_features_float_controls2 = vk::PhysicalDeviceShaderFloatControls2Features::default();
 
 
         supported_features_11.p_next = std::mem::replace(
@@ -496,10 +496,10 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
             );
         }
 
-        let mut enabled_features: vk::PhysicalDeviceFeatures2 = Default::default();
-        let mut enabled_features_11: vk::PhysicalDeviceVulkan11Features = Default::default();
-        let mut enabled_features_12: vk::PhysicalDeviceVulkan12Features = Default::default();
-        let mut enabled_features_13: vk::PhysicalDeviceVulkan13Features = Default::default();
+        let mut enabled_features = vk::PhysicalDeviceFeatures2::default();
+        let mut enabled_features_11 = vk::PhysicalDeviceVulkan11Features::default();
+        let mut enabled_features_12 = vk::PhysicalDeviceVulkan12Features::default();
+        let mut enabled_features_13 = vk::PhysicalDeviceVulkan13Features::default();
 
         let mut features_acceleration_structure =
             vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
@@ -866,41 +866,35 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
         }
 
         let rt = if supports_rt_pipeline || supports_rt_query {
-            unsafe {
-                Some(RawVkRTEntries {
-                    rt_pipelines: if supports_rt_pipeline {
-                        Some(ash::khr::ray_tracing_pipeline::Device::load(
-                            &self.instance,
-                            &vk_device,
-                        ))
-                    } else {
-                        None
-                    },
-                    deferred_operations: if extensions
-                        .contains(VkAdapterExtensionSupport::DEFERRED_HOST_OPERATIONS)
-                    {
-                        Some(ash::khr::deferred_host_operations::Device::load(
-                            &self.instance,
-                            &vk_device,
-                        ))
-                    } else {
-                        None
-                    },
-                    acceleration_structure: ash::khr::acceleration_structure::Device::load(
+            Some(RawVkRTEntries {
+                rt_pipelines: if supports_rt_pipeline {
+                    Some(ash::khr::ray_tracing_pipeline::Device::load(
                         &self.instance,
                         &vk_device,
-                    ),
-                    features_acceleration_structure: std::mem::transmute(
-                        features_acceleration_structure,
-                    ),
-                    properties_acceleration_structure: std::mem::transmute(
-                        properties_acceleration_structure,
-                    ),
-                    properties_rt_pipeline: std::mem::transmute(properties_rt_pipeline),
-                    features_rt_pipeline: std::mem::transmute(features_rt_pipeline),
-                    rt_query: supports_rt_query,
-                })
-            }
+                    ))
+                } else {
+                    None
+                },
+                deferred_operations: if extensions
+                    .contains(VkAdapterExtensionSupport::DEFERRED_HOST_OPERATIONS)
+                {
+                    Some(ash::khr::deferred_host_operations::Device::load(
+                        &self.instance,
+                        &vk_device,
+                    ))
+                } else {
+                    None
+                },
+                acceleration_structure: ash::khr::acceleration_structure::Device::load(
+                    &self.instance,
+                    &vk_device,
+                ),
+                features_acceleration_structure,
+                properties_acceleration_structure,
+                properties_rt_pipeline,
+                features_rt_pipeline,
+                rt_query: supports_rt_query,
+            })
         } else {
             None
         };
@@ -913,26 +907,22 @@ impl gpu::Adapter<VkBackend> for VkAdapter {
 
         let mut host_image_copy = Option::<RawVkHostImageCopyEntries>::None;
         if features_host_image_copy.host_image_copy == vk::TRUE {
-            unsafe {
-                host_image_copy = Some(RawVkHostImageCopyEntries {
-                    host_image_copy: ash::ext::host_image_copy::Device::load(
-                        &self.instance,
-                        &vk_device,
-                    ),
-                    properties_host_image_copy: std::mem::transmute(properties_host_image_copy),
-                });
-            }
+            host_image_copy = Some(RawVkHostImageCopyEntries {
+                host_image_copy: ash::ext::host_image_copy::Device::load(
+                    &self.instance,
+                    &vk_device,
+                ),
+                properties_host_image_copy,
+            });
         }
 
         let mut mesh_shader = Option::<RawVkMeshShaderEntries>::None;
         if features_mesh_shader.mesh_shader == vk::TRUE {
-            unsafe {
-                mesh_shader = Some(RawVkMeshShaderEntries {
-                    mesh_shader: ash::ext::mesh_shader::Device::load(&self.instance, &vk_device),
-                    features_mesh_shader: std::mem::transmute(features_mesh_shader),
-                    properties_mesh_shader: std::mem::transmute(properties_mesh_shader),
-                });
-            }
+            mesh_shader = Some(RawVkMeshShaderEntries {
+                mesh_shader: ash::ext::mesh_shader::Device::load(&self.instance, &vk_device),
+                features_mesh_shader,
+                properties_mesh_shader,
+            });
         }
 
         let raw = Arc::new(RawVkDevice {
