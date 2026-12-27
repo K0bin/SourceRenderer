@@ -59,8 +59,10 @@ impl MotionVectorPass {
 
         cmd_buffer.begin_label("Motion Vectors");
 
+        let mut batch = cmd_buffer.barrier_batch();
+
         let output_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::MOTION_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -76,7 +78,7 @@ impl MotionVectorPass {
         };
 
         let ids = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             VisibilityBufferPass::PRIMITIVE_ID_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -87,7 +89,7 @@ impl MotionVectorPass {
         );
 
         let barycentrics = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             VisibilityBufferPass::BARYCENTRICS_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -97,11 +99,12 @@ impl MotionVectorPass {
             HistoryResourceEntry::Current,
         );
 
+        std::mem::drop(batch);
+
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
         cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, output_srv.view(), TextureLayout::Storage);
         cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, ids.view(), TextureLayout::Storage);
         cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 2, barycentrics.view(), TextureLayout::Storage);
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch((width + 7) / 8, (height + 7) / 8, 1);
         cmd_buffer.end_label();

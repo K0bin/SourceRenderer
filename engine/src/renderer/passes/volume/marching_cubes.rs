@@ -838,7 +838,7 @@ impl MarchingCubesPass {
     }
 
     fn build_batches<'a>(&self,
-                     pass_params: &'a RenderPassParameters)
+                     pass_params: &RenderPassParameters<'a>)
     ->  SmallVec<[Batch<'a>; 2]> {
         let mut batches:
             SmallVec<[Batch; 2]> = SmallVec::new();
@@ -939,6 +939,8 @@ impl MarchingCubesPass {
     {
         command_buffer.begin_label("Clearing");
 
+        let mut batch = command_buffer.barrier_batch();
+
         // Access all of them here to batch barriers
         let mut buffer_slices = HashMap::<String, BufferAccessor>::with_capacity(pass_params.scene.scene.volume_mesh_instances().len());
         for RendererVolumeDrawable { entity, volume_texture, texture_lod, render_as_cubes, .. } in pass_params.scene.scene.volume_mesh_instances() {
@@ -948,7 +950,7 @@ impl MarchingCubesPass {
 
             if pass_params.resources.has_buffer(&buffer_name) {
                 let slice = pass_params.resources.access_buffer(
-                    command_buffer,
+                    &mut batch,
                     &buffer_name,
                     BarrierSync::CLEAR,
                     BarrierAccess::CLEAR_WRITE,
@@ -959,7 +961,7 @@ impl MarchingCubesPass {
 
             if pass_params.resources.has_buffer(&culling_name) {
                 let culling_slice = pass_params.resources.access_buffer(
-                    command_buffer,
+                    &mut batch,
                     &culling_name,
                     BarrierSync::CLEAR,
                     BarrierAccess::CLEAR_WRITE,
@@ -972,7 +974,7 @@ impl MarchingCubesPass {
                 let exists = buffer_slices.iter().any(|(name, _)| name == &dispatch_buffer_name);
                 if !exists {
                     let culling_buffer_slice = pass_params.resources.access_buffer(
-                        command_buffer,
+                        &mut batch,
                         &dispatch_buffer_name,
                         BarrierSync::CLEAR,
                         BarrierAccess::CLEAR_WRITE,
@@ -982,8 +984,8 @@ impl MarchingCubesPass {
                 }
             }
         }
-
-        command_buffer.flush_barriers();
+        
+        std::mem::drop(batch);
 
         for (_, slice) in buffer_slices.iter() {
             command_buffer.copy_clear_buffer(
@@ -1004,7 +1006,7 @@ impl MarchingCubesPass {
     pub fn execute(
         &mut self,
         command_buffer: &mut CommandBuffer,
-        pass_params: &mut RenderPassParameters<'_>,
+        pass_params: &mut RenderPassParameters,
         options: &VolumeRendererOptions,
     ) {
         command_buffer.clear_all_bindings(BindingFrequency::Frequent);
@@ -1027,12 +1029,14 @@ impl MarchingCubesPass {
 
         if options.culling {
             command_buffer.begin_label("Culling");
+            
+            let mut batch = command_buffer.barrier_batch();
 
             for RendererVolumeDrawable { entity, texture_lod, volume_texture, render_as_cubes, .. } in pass_params.scene.scene.volume_mesh_instances() {
                 let culling_buffer_name = Self::culling_buffer_name(*entity);
                 if pass_params.resources.has_buffer(&culling_buffer_name) {
                     let culling_buffer_slice = pass_params.resources.access_buffer(
-                        command_buffer,
+                        &mut batch,
                         &culling_buffer_name,
                         BarrierSync::COMPUTE_SHADER,
                         BarrierAccess::STORAGE_WRITE | BarrierAccess::STORAGE_READ,
@@ -1046,7 +1050,7 @@ impl MarchingCubesPass {
                     let exists = buffer_slices.iter().any(|(name, _)| name == &dispatch_buffer_name);
                     if !exists {
                         let culling_buffer_slice = pass_params.resources.access_buffer(
-                            command_buffer,
+                            &mut batch,
                             &dispatch_buffer_name,
                             BarrierSync::COMPUTE_SHADER,
                             BarrierAccess::STORAGE_WRITE | BarrierAccess::STORAGE_READ,
@@ -1056,8 +1060,8 @@ impl MarchingCubesPass {
                     }
                 }
             }
-
-            command_buffer.flush_barriers();
+            
+            std::mem::drop(batch);
 
             for batch in &batches {
                 self.dispatch_culling_batch(command_buffer, pass_params, &buffer_slices, batch, use_mesh_shader);
@@ -1076,10 +1080,11 @@ impl MarchingCubesPass {
         command_buffer.begin_label("Marching cubes");
 
         buffer_slices.clear();
+        let mut batch = command_buffer.barrier_batch();
         for RendererVolumeDrawable { entity, volume_texture, texture_lod, render_as_cubes, .. } in pass_params.scene.scene.volume_mesh_instances() {
             let buffer_name = Self::index_buffer_name(*entity);
             let buffer_slice = pass_params.resources.access_buffer(
-                command_buffer,
+                &mut batch,
                 &buffer_name,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_WRITE,
@@ -1090,7 +1095,7 @@ impl MarchingCubesPass {
             let culling_buffer_name = Self::culling_buffer_name(*entity);
             if pass_params.resources.has_buffer(&culling_buffer_name) {
                 let culling_buffer_slice = pass_params.resources.access_buffer(
-                    command_buffer,
+                    &mut batch,
                     &culling_buffer_name,
                     BarrierSync::COMPUTE_SHADER | BarrierSync::INDIRECT,
                     BarrierAccess::INDIRECT_READ | BarrierAccess::STORAGE_READ,
@@ -1104,7 +1109,7 @@ impl MarchingCubesPass {
                 let exists = buffer_slices.iter().any(|(name, _)| name == &dispatch_buffer_name);
                 if !exists {
                     let culling_buffer_slice = pass_params.resources.access_buffer(
-                        command_buffer,
+                        &mut batch,
                         &dispatch_buffer_name,
                         BarrierSync::COMPUTE_SHADER | BarrierSync::INDIRECT,
                         BarrierAccess::INDIRECT_READ | BarrierAccess::STORAGE_READ,
@@ -1115,7 +1120,7 @@ impl MarchingCubesPass {
             }
         }
 
-        command_buffer.flush_barriers();
+        std::mem::drop(batch);
 
         for batch in &batches {
             self.dispatch_batch(command_buffer, pass_params, &buffer_slices, batch, options.culling);

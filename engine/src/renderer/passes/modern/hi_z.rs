@@ -80,14 +80,15 @@ impl HierarchicalZPass {
 
         {
             // Initial clear
+            let mut batch = init_cmd_buffer.barrier_batch();
             let counter_buffer = resources.access_buffer(
-                init_cmd_buffer,
+                &mut batch,
                 Self::FFX_COUNTER_BUFFER_NAME,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_WRITE,
                 HistoryResourceEntry::Current,
             );
-            init_cmd_buffer.flush_barriers();
+            std::mem::drop(batch);
             init_cmd_buffer.copy_clear_buffer(counter_buffer.buffer_ref(), 0, 4, 0);
         }
 
@@ -118,8 +119,9 @@ impl HierarchicalZPass {
         assert!(mips <= 13); // TODO support >8k?
 
         cmd_buffer.begin_label("Hierarchical Z");
+        let mut batch = cmd_buffer.barrier_batch();
         let src_texture = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -131,7 +133,7 @@ impl HierarchicalZPass {
         let dst_mip0 = pass_params
             .resources
             .access_view(
-                cmd_buffer,
+                &mut batch,
                 Self::HI_Z_BUFFER_NAME,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_WRITE,
@@ -140,6 +142,7 @@ impl HierarchicalZPass {
                 &TextureViewInfo::default(),
                 HistoryResourceEntry::Current,
             );
+        std::mem::drop(batch);
         let copy_pipeline = pass_params
             .assets
             .get_compute_pipeline(self.copy_pipeline)
@@ -152,12 +155,13 @@ impl HierarchicalZPass {
             TextureLayout::Sampled,
         );
         cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 1, dst_mip0.view(), TextureLayout::Storage);
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch((width + 7) / 8, (height + 7) / 8, 1);
 
+        let mut batch = cmd_buffer.barrier_batch();
+
         let counter_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             Self::FFX_COUNTER_BUFFER_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ | BarrierAccess::STORAGE_WRITE,
@@ -169,7 +173,7 @@ impl HierarchicalZPass {
                 pass_params
                     .resources
                     .access_view(
-                        cmd_buffer,
+                        &mut batch,
                         Self::HI_Z_BUFFER_NAME,
                         BarrierSync::COMPUTE_SHADER,
                         BarrierAccess::STORAGE_WRITE,
@@ -188,6 +192,8 @@ impl HierarchicalZPass {
                     ).view().clone()
             );
         }
+        std::mem::drop(batch);
+
         let mut texture_refs = SmallVec::<[&TextureView; 12]>::new();
         for i in 0..(mips - 1) as usize {
             texture_refs.push(&dst_texture_views[i]);
@@ -233,7 +239,6 @@ impl HierarchicalZPass {
             }],
         );
 
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch(work_groups_x, work_groups_y, 1);
         cmd_buffer.end_label();

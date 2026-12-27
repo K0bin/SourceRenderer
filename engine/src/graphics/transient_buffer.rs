@@ -46,7 +46,7 @@ impl TransientBufferSlice {
     }
 
     #[inline(always)]
-    pub(super) fn handle<'a>(&'a self, generation: u64) -> &'a active_gpu_backend::Buffer {
+    pub(super) fn handle(&self, generation: u64) -> &active_gpu_backend::Buffer {
         assert_eq!(self.generation, generation);
         self.buffer
     }

@@ -80,13 +80,16 @@ impl RaymarchingPass {
             },
             false,
         );
-        let blank_ssao_texture = resources.access_texture(init_cmd_buffer, Self::BLANK_SSAO_TEXTURE_NAME, &BarrierTextureRange {
+
+        let mut batch = init_cmd_buffer.barrier_batch();
+        let blank_ssao_texture = resources.access_texture(&mut batch, Self::BLANK_SSAO_TEXTURE_NAME, &BarrierTextureRange {
             base_mip_level: 0,
             base_array_layer: 0,
             mip_level_length: 1,
             array_layer_length: 1,
         }, BarrierSync::COPY, BarrierAccess::COPY_WRITE, TextureLayout::CopyDst, true, HistoryResourceEntry::Current);
-        init_cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
+
         init_cmd_buffer.copy_clear_texture(blank_ssao_texture.texture(), TextureSubresource { array_layer: 0, mip_level: 0 }, TextureLayout::CopyDst, [1.0f32.to_bits(); 4] );
 
         let shader_path = crate::renderer::shader_path!("volume_raymarch.comp");
@@ -131,8 +134,10 @@ impl RaymarchingPass {
             true,
         );
 
+        let mut batch = init_cmd_buffer.barrier_batch();
+
         let history = resources.access_view(
-            init_cmd_buffer,
+            &mut batch,
             Self::RAYMARCHING_TEXTURE_NAME,
             BarrierSync::CLEAR,
             BarrierAccess::CLEAR_WRITE,
@@ -142,7 +147,7 @@ impl RaymarchingPass {
             HistoryResourceEntry::Past,
         );
 
-        init_cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
         init_cmd_buffer.copy_clear_texture(history.texture(), TextureSubresource {
             mip_level: 0,
             array_layer: 0,
@@ -227,7 +232,7 @@ impl RaymarchingPass {
     pub fn execute(
         &mut self,
         cmd_buffer: &mut CommandBuffer,
-        pass_params: &RenderPassParameters<'_>,
+        pass_params: &RenderPassParameters,
         camera: &TransientBufferSlice,
         ibl_textures: &ImageBasedLightingTextures,
     ) {
@@ -270,8 +275,9 @@ impl RaymarchingPass {
 
         cmd_buffer.begin_label("Raymarching pass");
 
+        let mut batch = cmd_buffer.barrier_batch();
         let output_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::RAYMARCHING_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -281,7 +287,7 @@ impl RaymarchingPass {
             HistoryResourceEntry::Current,
         );
         let env_map_diffuse = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             ibl_textures.filtered_diffuse_environment_map_texture_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -296,7 +302,7 @@ impl RaymarchingPass {
         let env_specular_info =
             pass_params.resources.texture_info(ibl_textures.filtered_specular_environment_map_teture_name);
         let env_map_specular = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             ibl_textures.filtered_specular_environment_map_teture_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -310,7 +316,7 @@ impl RaymarchingPass {
             HistoryResourceEntry::Current,
         );
         let history_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::RAYMARCHING_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -320,7 +326,7 @@ impl RaymarchingPass {
             HistoryResourceEntry::Past,
         );
 
-        cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets

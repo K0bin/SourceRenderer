@@ -60,8 +60,11 @@ impl CompositingPass {
         params: &RenderPassParameters<'_>,
         input_name: &str,
     ) {
+        cmd_buffer.begin_label("Compositing pass");
+
+        let mut batch = cmd_buffer.barrier_batch();
         let input_image = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             input_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -72,7 +75,7 @@ impl CompositingPass {
         );
 
         let ssr = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             SsrPass::SSR_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -83,7 +86,7 @@ impl CompositingPass {
         );
 
         let output = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::COMPOSITION_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -93,7 +96,7 @@ impl CompositingPass {
             HistoryResourceEntry::Current,
         );
 
-        cmd_buffer.begin_label("Compositing pass");
+        std::mem::drop(batch);
 
         let pipeline = params.assets.get_compute_pipeline(self.pipeline).unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));

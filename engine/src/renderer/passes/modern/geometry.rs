@@ -237,8 +237,9 @@ impl GeometryPass {
         assets: &RendererAssetsReadOnly<'_>,
     ) {
         cmd_buffer.begin_label("Geometry pass");
+        let mut batch = cmd_buffer.barrier_batch();
         let draw_buffer = barriers.access_buffer(
-            cmd_buffer,
+            &mut batch,
             DrawPrepPass::INDIRECT_DRAW_BUFFER,
             BarrierSync::INDIRECT,
             BarrierAccess::INDIRECT_READ,
@@ -246,7 +247,7 @@ impl GeometryPass {
         );
 
         let rtv = barriers.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::GEOMETRY_PASS_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_READ | BarrierAccess::RENDER_TARGET_WRITE,
@@ -257,7 +258,7 @@ impl GeometryPass {
         );
 
         let motion = barriers.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::MOTION_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_WRITE,
@@ -268,7 +269,7 @@ impl GeometryPass {
         );
 
         let normals = barriers.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::NORMALS_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_WRITE,
@@ -279,7 +280,7 @@ impl GeometryPass {
         );
 
         let prepass_depth = barriers.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH,
             BarrierAccess::DEPTH_STENCIL_READ,
@@ -290,7 +291,7 @@ impl GeometryPass {
         );
 
         let ssao = barriers.access_view(
-            cmd_buffer,
+            &mut batch,
             SsaoPass::SSAO_TEXTURE_NAME,
             BarrierSync::FRAGMENT_SHADER | BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -301,7 +302,7 @@ impl GeometryPass {
         );
 
         let light_bitmask_buffer = barriers.access_buffer(
-            cmd_buffer,
+            &mut batch,
             light_binning::LightBinningPass::LIGHT_BINNING_BUFFER_NAME,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -311,7 +312,7 @@ impl GeometryPass {
         let rt_shadows: TextureAccessor;
         let shadows = if device.supports_ray_tracing_pipeline() {
             rt_shadows = barriers.access_view(
-                cmd_buffer,
+                &mut batch,
                 RTShadowPass::SHADOWS_TEXTURE_NAME,
                 BarrierSync::FRAGMENT_SHADER,
                 BarrierAccess::SAMPLING_READ,
@@ -324,6 +325,7 @@ impl GeometryPass {
         } else {
             zero_texture_view
         };
+        std::mem::drop(batch);
 
         cmd_buffer.begin_render_pass(&RenderPassBeginInfo {
             render_targets: &[

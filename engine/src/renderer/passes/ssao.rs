@@ -200,8 +200,10 @@ impl SsaoPass {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
 
+        let mut batch = cmd_buffer.barrier_batch();
+
         let ssao_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SSAO_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -212,7 +214,7 @@ impl SsaoPass {
         );
 
         let depth_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -223,7 +225,7 @@ impl SsaoPass {
         );
 
         let view_space_normals_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             view_space_normals_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -233,13 +235,14 @@ impl SsaoPass {
             HistoryResourceEntry::Current,
         );
 
+        std::mem::drop(batch);
+
         cmd_buffer.begin_label("SSAO pass");
         let pipeline = pass_params
             .assets
             .get_compute_pipeline(self.pipeline)
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
-        cmd_buffer.flush_barriers();
         cmd_buffer.bind_uniform_buffer(
             BindingFrequency::VeryFrequent,
             0,
@@ -304,8 +307,9 @@ impl SsaoPass {
         cmd_buffer.clear_all_bindings(BindingFrequency::Frequent);
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
 
+        let mut batch = cmd_buffer.barrier_batch();
         let ssao = pass_params.resources.access_texture(
-            cmd_buffer,
+            &mut batch,
             Self::SSAO_TEXTURE_NAME,
             &BarrierTextureRange::default(),
             BarrierSync::COPY,
@@ -314,7 +318,7 @@ impl SsaoPass {
             true,
             HistoryResourceEntry::Current,
         );
-        cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
         cmd_buffer.copy_clear_texture(ssao.texture(), TextureSubresource { array_layer: 0, mip_level: 0 }, TextureLayout::CopyDst, [f32::to_bits(1.0f32); 4]);
     }
 }

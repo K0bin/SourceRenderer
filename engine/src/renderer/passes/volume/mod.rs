@@ -114,7 +114,6 @@ impl VolumeRenderer {
              &mut init_cmd_buffer
         );
 
-        init_cmd_buffer.flush_barriers();
         device.flush();
 
         device.submit(QueueType::Graphics, init_cmd_buffer.finish());
@@ -397,7 +396,6 @@ impl RenderPath for VolumeRenderer {
             range: BarrierTextureRange::default(),
         }]);
 
-        cmd_buffer.flush_barriers();
 
         Ok(RenderPathResult {
             cmd_buffer: cmd_buffer.finish(),
@@ -418,7 +416,6 @@ impl RenderPath for VolumeRenderer {
         SsaoPass::create_textures(resources, resolution);
         RaymarchingPass::create_textures(resources, resolution, &mut init_cmd_buffer);
 
-        init_cmd_buffer.flush_barriers();
         self.device.flush();
 
         self.device.submit(QueueType::Graphics, init_cmd_buffer.finish());

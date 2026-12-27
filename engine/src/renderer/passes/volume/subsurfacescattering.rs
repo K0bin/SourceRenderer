@@ -180,9 +180,10 @@ impl SSSPass {
         cmd_buffer.clear_all_bindings(BindingFrequency::VeryFrequent);
 
         // Horizonal pass
+        let mut batch = cmd_buffer.barrier_batch();
 
         let sss_temp_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SSS_INTERNAL_TEMP_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -193,7 +194,7 @@ impl SSSPass {
         );
 
         let color_view = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             color_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -204,7 +205,7 @@ impl SSSPass {
         );
 
         let sss_intensity_view = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             sss_intensity_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -215,7 +216,7 @@ impl SSSPass {
         );
 
         let depth_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -224,13 +225,14 @@ impl SSSPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets
             .get_compute_pipeline(self.pipeline)
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
-        cmd_buffer.flush_barriers();
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,
             0,
@@ -282,9 +284,10 @@ impl SSSPass {
         // Vertical pass
 
         cmd_buffer.begin_label("SSS vertical pass");
+        let mut batch = cmd_buffer.barrier_batch();
 
         let sss_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             color_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -295,7 +298,7 @@ impl SSSPass {
         );
 
         let sss_temp_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SSS_INTERNAL_TEMP_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -304,6 +307,8 @@ impl SSSPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        
+        std::mem::drop(batch);
 
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,

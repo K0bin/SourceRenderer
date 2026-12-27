@@ -50,7 +50,6 @@ impl PathTracingRenderer {
         let path_tracer_pass =
             PathTracerPass::new(device, resolution, resources, assets, &mut init_cmd_buffer);
 
-        init_cmd_buffer.flush_barriers();
         device.flush();
 
         device.submit(QueueType::Graphics, init_cmd_buffer.finish());
@@ -365,7 +364,8 @@ impl RenderPath for PathTracingRenderer {
         let backbuffer_view = swapchain.backbuffer_view(&backbuffer);
         let backbuffer_handle = swapchain.backbuffer_handle(&backbuffer);
 
-        cmd_buf.barrier(&[Barrier::RawTextureBarrier {
+        let mut batch = cmd_buf.barrier_batch();
+        batch.barrier(Barrier::RawTextureBarrier {
             old_sync: BarrierSync::empty(),
             new_sync: BarrierSync::RENDER_TARGET,
             old_access: BarrierAccess::empty(),
@@ -375,10 +375,9 @@ impl RenderPath for PathTracingRenderer {
             texture: backbuffer_handle,
             range: BarrierTextureRange::default(),
             queue_ownership: None,
-        }]);
-        cmd_buf.flush_barriers();
+        });
         let rt_view = params.resources.access_view(
-            &mut cmd_buf,
+            &mut batch,
             PathTracerPass::PATH_TRACING_TARGET,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -387,6 +386,8 @@ impl RenderPath for PathTracingRenderer {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
+
         let sampler = params.resources.linear_sampler();
         let resolution = Vec2UI::new(swapchain.width(), swapchain.height());
         self.blit_pass.execute(
@@ -398,7 +399,9 @@ impl RenderPath for PathTracingRenderer {
             sampler,
             resolution,
         );
-        cmd_buf.barrier(&[Barrier::RawTextureBarrier {
+
+        let mut batch = cmd_buf.barrier_batch();
+        batch.barrier(Barrier::RawTextureBarrier {
             old_sync: BarrierSync::RENDER_TARGET,
             new_sync: BarrierSync::empty(),
             old_access: BarrierAccess::RENDER_TARGET_WRITE,
@@ -408,7 +411,9 @@ impl RenderPath for PathTracingRenderer {
             texture: backbuffer_handle,
             range: BarrierTextureRange::default(),
             queue_ownership: None,
-        }]);
+        });
+        std::mem::drop(batch);
+
         return Ok(RenderPathResult {
             cmd_buffer: cmd_buf.finish(),
             backbuffer: Some(backbuffer),

@@ -91,8 +91,11 @@ impl CompositingPass {
 
         let resources = &params.resources;
 
+        cmd_buffer.begin_label("Compositing");
+        let mut batch = cmd_buffer.barrier_batch();
+
         let color_view = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             color_name,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -103,7 +106,7 @@ impl CompositingPass {
         );
 
         let ssao_view = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             ssao_name,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -121,9 +124,7 @@ impl CompositingPass {
             HistoryResourceEntry::Current,
         );
 
-        cmd_buffer.begin_label("Compositing");
-
-        cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
 
         cmd_buffer.begin_render_pass(&RenderPassBeginInfo {
             render_targets: &[RenderTarget {

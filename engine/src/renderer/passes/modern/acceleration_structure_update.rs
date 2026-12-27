@@ -113,7 +113,6 @@ impl AccelerationStructureUpdatePass {
                 new_access: BarrierAccess::ACCELERATION_STRUCTURE_READ
                     | BarrierAccess::ACCELERATION_STRUCTURE_WRITE,
             }]);
-            cmd_buffer.flush_barriers();
         }
 
         let mut instances =

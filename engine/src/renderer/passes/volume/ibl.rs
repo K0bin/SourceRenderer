@@ -115,9 +115,10 @@ impl ImageBasedLightingPreparation {
         pass_params: &mut RenderPassParameters<'_>,
     ) {
         cmd_buffer.begin_label("Calculate integration LUT");
+        let mut batch = cmd_buffer.barrier_batch();
 
         let lut = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::PREINTEGRATION_MAP_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -126,6 +127,7 @@ impl ImageBasedLightingPreparation {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets
@@ -221,8 +223,9 @@ impl ImageBasedLightingPreparation {
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(pipeline));
 
+        let mut batch = cmd_buffer.barrier_batch();
         let cube_accessor = pass_params.resources.access_texture(
-            cmd_buffer,
+            &mut batch,
             Self::ENVIRONMENT_MAP_TEXTURE_NAME,
             &BarrierTextureRange {
                 base_array_layer: 0,
@@ -237,10 +240,10 @@ impl ImageBasedLightingPreparation {
             HistoryResourceEntry::Current,
         );
 
-        let counter_buffer = cmd_buffer.upload_dynamic_data(pass_params.device, &[0u32; 6], BufferUsage::STORAGE).unwrap();
-
-        cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
         std::mem::drop(cube_accessor);
+
+        let counter_buffer = cmd_buffer.upload_dynamic_data(pass_params.device, &[0u32; 6], BufferUsage::STORAGE).unwrap();
 
         const MAX_MIPS: u32 = 13;
         let mut mip_views = SmallVec::<[Ref<Arc<TextureView>>; MAX_MIPS as usize]>::with_capacity(mips as usize);
@@ -327,8 +330,9 @@ impl ImageBasedLightingPreparation {
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(pipeline));
 
+        let mut batch = cmd_buffer.barrier_batch();
         let cube = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::ENVIRONMENT_MAP_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER | BarrierSync::COPY,
             BarrierAccess::SAMPLING_READ | BarrierAccess::COPY_READ,
@@ -342,7 +346,7 @@ impl ImageBasedLightingPreparation {
             HistoryResourceEntry::Current,
         );
         let filtered_cube_diffuse = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -356,7 +360,7 @@ impl ImageBasedLightingPreparation {
         );
 
         let filtered_cube_specular = pass_params.resources.access_texture(
-            cmd_buffer,
+            &mut batch,
             Self::FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
             &BarrierTextureRange {
                 base_mip_level: 0u32,
@@ -370,8 +374,7 @@ impl ImageBasedLightingPreparation {
             true,
             HistoryResourceEntry::Current,
         );
-
-        cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
 
         for face in 0..6 {
             cmd_buffer.copy_texture(
@@ -462,8 +465,9 @@ impl ImageBasedLightingPreparation {
             false,
         );
 
+        let mut batch = cmd_buffer.barrier_batch();
         let diffuse = resources.access_texture(
-            cmd_buffer,
+            &mut batch,
             Self::BLANK_FILTERED_DIFFUSE_ENVIRONMENT_MAP_TEXTURE_NAME,
             &BarrierTextureRange {
                 base_array_layer: 0u32,
@@ -478,7 +482,7 @@ impl ImageBasedLightingPreparation {
             HistoryResourceEntry::Current,
         );
         let specular = resources.access_texture(
-            cmd_buffer,
+            &mut batch,
             Self::BLANK_FILTERED_SPECULAR_ENVIRONMENT_MAP_TEXTURE_NAME,
             &BarrierTextureRange {
                 base_array_layer: 0u32,
@@ -492,7 +496,7 @@ impl ImageBasedLightingPreparation {
             true,
             HistoryResourceEntry::Current,
         );
-        cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
 
         cmd_buffer.copy_clear_texture(diffuse.texture(), TextureSubresource { array_layer: 0, mip_level: 0 }, TextureLayout::CopyDst, [0u32, 0u32, 0u32, 0u32]);
         for mip in 0..info.mip_levels {

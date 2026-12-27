@@ -61,9 +61,10 @@ impl SsrPass {
     ) {
         // TODO: merge back into the original image
         // TODO: specularity map
+        let mut batch = cmd_buffer.barrier_batch();
 
         let ssr_uav = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SSR_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -74,7 +75,7 @@ impl SsrPass {
         );
 
         let depth_srv = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -85,7 +86,7 @@ impl SsrPass {
         );
 
         let color_srv = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             input_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -100,7 +101,7 @@ impl SsrPass {
 
         if visibility_buffer {
             ids = Some(params.resources.access_view(
-                cmd_buffer,
+                &mut batch,
                 VisibilityBufferPass::PRIMITIVE_ID_TEXTURE_NAME,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_READ,
@@ -111,7 +112,7 @@ impl SsrPass {
             ));
 
             barycentrics = Some(params.resources.access_view(
-                cmd_buffer,
+                &mut batch,
                 VisibilityBufferPass::BARYCENTRICS_TEXTURE_NAME,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_READ,
@@ -121,11 +122,11 @@ impl SsrPass {
                 HistoryResourceEntry::Current,
             ));
         }
+        std::mem::drop(batch);
 
         let pipeline = params.assets.get_compute_pipeline(self.pipeline).unwrap();
         cmd_buffer.begin_label("SSR pass");
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
-        cmd_buffer.flush_barriers();
         cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, ssr_uav.view(), TextureLayout::Storage);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,

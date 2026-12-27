@@ -61,8 +61,9 @@ impl SharpenPass {
         cmd_buffer: &mut CommandBuffer,
         pass_params: &RenderPassParameters<'_>,
     ) {
+        let mut batch = cmd_buffer.barrier_batch();
         let input_image_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             TAAPass::TAA_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -73,7 +74,7 @@ impl SharpenPass {
         );
 
         let sharpen_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SHAPENED_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -82,6 +83,7 @@ impl SharpenPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         cmd_buffer.begin_label("Sharpening pass");
 

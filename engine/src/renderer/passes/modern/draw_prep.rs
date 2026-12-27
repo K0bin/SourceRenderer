@@ -64,13 +64,20 @@ impl DrawPrepPass {
             && assets.get_compute_pipeline(self.prep_pipeline).is_some()
     }
 
-    pub fn execute(&self, cmd_buffer: &mut CommandBuffer, pass_params: &RenderPassParameters<'_>) {
+    pub fn execute(
+        &self,
+        cmd_buffer: &mut CommandBuffer,
+        pass_params: &RenderPassParameters
+    ) {
         {
             let view = &pass_params.scene.scene.views()[pass_params.scene.active_view_index];
 
             cmd_buffer.begin_label("Culling");
+
+            let mut batch = cmd_buffer.barrier_batch();
+
             let buffer = pass_params.resources.access_buffer(
-                cmd_buffer,
+                &mut batch,
                 Self::VISIBLE_DRAWABLES_BITFIELD_BUFFER,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_WRITE,
@@ -84,7 +91,7 @@ impl DrawPrepPass {
                 hi_z_info.mip_levels
             };
             let hi_z = pass_params.resources.access_view(
-                cmd_buffer,
+                &mut batch,
                 HierarchicalZPass::HI_Z_BUFFER_NAME,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::SAMPLING_READ,
@@ -101,6 +108,7 @@ impl DrawPrepPass {
                 },
                 HistoryResourceEntry::Current,
             );
+            std::mem::drop(batch);
 
             #[repr(C)]
             #[derive(Clone, Debug, Copy, Zeroable, Pod)]
@@ -157,7 +165,6 @@ impl DrawPrepPass {
                 .get_compute_pipeline(self.culling_pipeline)
                 .unwrap();
             cmd_buffer.set_pipeline(PipelineBinding::Compute(&culling_pipeline));
-            cmd_buffer.flush_barriers();
             cmd_buffer.finish_binding();
             cmd_buffer.dispatch(
                 (pass_params.scene.scene.static_drawables().len() as u32 + 63) / 64,
@@ -169,14 +176,15 @@ impl DrawPrepPass {
 
         cmd_buffer.begin_label("Preparing indirect draws");
         {
+            let mut batch = cmd_buffer.barrier_batch();
             let draw_buffer = pass_params.resources.access_buffer(
-                cmd_buffer,
+                &mut batch,
                 Self::INDIRECT_DRAW_BUFFER,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_WRITE,
                 HistoryResourceEntry::Current,
             );
-            cmd_buffer.flush_barriers();
+            std::mem::drop(batch);
             cmd_buffer.copy_clear_buffer(draw_buffer.buffer_ref(), 0, 4, 0);
         }
 
@@ -197,20 +205,22 @@ impl DrawPrepPass {
             .fold(0, |a, b| a + b) as u32;
         assert!(part_count <= PART_CAPACITY);
 
+        let mut batch = cmd_buffer.barrier_batch();
         let visibility_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             Self::VISIBLE_DRAWABLES_BITFIELD_BUFFER,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
             HistoryResourceEntry::Current,
         );
         let draw_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             Self::INDIRECT_DRAW_BUFFER,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
         cmd_buffer.bind_storage_buffer(
             BindingFrequency::VeryFrequent,
             0,
@@ -230,7 +240,6 @@ impl DrawPrepPass {
             .get_compute_pipeline(self.prep_pipeline)
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&prep_pipeline));
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch((part_count + 63) / 64, 1, 1);
         cmd_buffer.end_label();

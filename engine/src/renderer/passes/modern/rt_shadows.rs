@@ -66,8 +66,9 @@ impl RTShadowPass {
         blue_noise: &Arc<TextureView>,
         blue_noise_sampler: &Arc<Sampler>,
     ) {
+        let mut batch = cmd_buffer.barrier_batch();
         let texture_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SHADOWS_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER | BarrierSync::RAY_TRACING_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -78,7 +79,7 @@ impl RTShadowPass {
         );
 
         let depth = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::RAY_TRACING_SHADER | BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -87,6 +88,7 @@ impl RTShadowPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets
@@ -118,7 +120,6 @@ impl RTShadowPass {
         );
         let info = texture_uav.texture().info();
 
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.trace_ray(info.width, info.height, 1);
     }

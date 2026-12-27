@@ -67,6 +67,7 @@ impl LightBinningPass {
         camera_buffer: &TransientBufferSlice,
     ) {
         cmd_buffer.begin_label("Light binning");
+
         let cluster_count = Vec3UI::new(16, 9, 24);
         let setup_info = SetupInfo {
             point_light_count: pass_params.scene.scene.point_lights().len() as u32,
@@ -90,7 +91,8 @@ impl LightBinningPass {
             .upload_dynamic_data(pass_params.device, &point_lights[..], BufferUsage::STORAGE)
             .unwrap();
 
-        cmd_buffer.barrier(&[Barrier::BufferBarrier {
+        let mut batch = cmd_buffer.barrier_batch();
+        batch.barrier(Barrier::BufferBarrier {
             old_sync: BarrierSync::COMPUTE_SHADER,
             new_sync: BarrierSync::COMPUTE_SHADER
                 | BarrierSync::VERTEX_SHADER
@@ -99,22 +101,23 @@ impl LightBinningPass {
             new_access: BarrierAccess::CONSTANT_READ | BarrierAccess::STORAGE_READ,
             buffer: BufferRef::Transient(camera_buffer),
             queue_ownership: None,
-        }]);
+        });
 
         let light_bitmask_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             Self::LIGHT_BINNING_BUFFER_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ | BarrierAccess::STORAGE_WRITE,
             HistoryResourceEntry::Current,
         );
         let clusters_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             ClusteringPass::CLUSTERS_BUFFER_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets

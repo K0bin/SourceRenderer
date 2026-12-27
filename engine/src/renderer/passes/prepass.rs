@@ -144,10 +144,11 @@ impl Prepass {
         let view = &pass_params.scene.scene.views()[pass_params.scene.active_view_index];
 
         cmd_buffer.begin_label("Depth prepass");
+        let mut batch = cmd_buffer.barrier_batch();
         let static_drawables = pass_params.scene.scene.static_drawables();
 
         let depth_buffer = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::DEPTH_TEXTURE_NAME,
             BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH,
             BarrierAccess::DEPTH_STENCIL_READ | BarrierAccess::DEPTH_STENCIL_WRITE,
@@ -156,6 +157,7 @@ impl Prepass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         let info = depth_buffer.texture().info();
         let per_frame = FrameData {

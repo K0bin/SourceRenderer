@@ -110,8 +110,10 @@ impl ShadingPass {
 
         cmd_buffer.begin_label("Shading Pass");
 
+        let mut batch = cmd_buffer.barrier_batch();
+
         let output = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SHADING_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -122,7 +124,7 @@ impl ShadingPass {
         );
 
         let ids = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             VisibilityBufferPass::PRIMITIVE_ID_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -133,7 +135,7 @@ impl ShadingPass {
         );
 
         let barycentrics = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             VisibilityBufferPass::BARYCENTRICS_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -144,7 +146,7 @@ impl ShadingPass {
         );
 
         let light_bitmask_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             super::light_binning::LightBinningPass::LIGHT_BINNING_BUFFER_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -152,7 +154,7 @@ impl ShadingPass {
         );
 
         let ssao = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             SsaoPass::SSAO_TEXTURE_NAME,
             BarrierSync::FRAGMENT_SHADER | BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -165,7 +167,7 @@ impl ShadingPass {
         let rt_shadows: TextureAccessor;
         let shadows = if pass_params.device.supports_ray_tracing_pipeline() {
             rt_shadows = pass_params.resources.access_view(
-                cmd_buffer,
+                &mut batch,
                 RTShadowPass::SHADOWS_TEXTURE_NAME,
                 BarrierSync::FRAGMENT_SHADER,
                 BarrierAccess::SAMPLING_READ,
@@ -187,7 +189,7 @@ impl ShadingPass {
         };
 
         let shadow_map = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             ShadowMapPass::SHADOW_MAP_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -204,6 +206,8 @@ impl ShadingPass {
             },
             HistoryResourceEntry::Current,
         );
+
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets
@@ -254,7 +258,6 @@ impl ShadingPass {
             &self.shadow_sampler,
         );
 
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
 
         cmd_buffer.dispatch((width + 7) / 8, (height + 7) / 8, 1);

@@ -78,8 +78,9 @@ impl VbaoPass {
         // - Consider using linearized depth so we can interpolate linearly (don't want to)
         // - Build depth mips as an optimization
 
+        let mut batch = cmd_buffer.barrier_batch();
         let color_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             color_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -90,7 +91,7 @@ impl VbaoPass {
         );
 
         let view_space_normals_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             view_space_normals_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -101,7 +102,7 @@ impl VbaoPass {
         );
 
         let ssao_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SSAO_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -112,7 +113,7 @@ impl VbaoPass {
         );
 
         let depth_srv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -121,6 +122,7 @@ impl VbaoPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         cmd_buffer.begin_label("SSAO pass (VBAO)");
         let pipeline = pass_params
@@ -128,7 +130,6 @@ impl VbaoPass {
             .get_compute_pipeline(self.pipeline)
             .unwrap();
         cmd_buffer.set_pipeline(PipelineBinding::Compute(&pipeline));
-        cmd_buffer.flush_barriers();
         cmd_buffer.bind_storage_view(BindingFrequency::VeryFrequent, 0, ssao_uav.view(), TextureLayout::Storage);
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,

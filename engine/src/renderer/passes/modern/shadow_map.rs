@@ -203,8 +203,10 @@ impl ShadowMapPass {
     ) {
         cmd_buffer.begin_label("Shadow map culling");
 
+        let mut batch = cmd_buffer.barrier_batch();
+
         let draws_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             Self::DRAW_BUFFER_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -213,14 +215,14 @@ impl ShadowMapPass {
 
         {
             let visibility_buffer = pass_params.resources.access_buffer(
-                cmd_buffer,
+                &mut batch,
                 Self::VISIBLE_BITFIELD,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_WRITE,
                 HistoryResourceEntry::Current,
             );
+            std::mem::drop(batch);
 
-            cmd_buffer.flush_barriers();
             cmd_buffer.copy_clear_buffer(
                 visibility_buffer.buffer_ref(),
                 0,
@@ -229,13 +231,15 @@ impl ShadowMapPass {
             );
         }
 
+        let mut batch = cmd_buffer.barrier_batch();
         let visibility_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             Self::VISIBLE_BITFIELD,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets
@@ -256,7 +260,6 @@ impl ShadowMapPass {
             0,
             WHOLE_BUFFER,
         );
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch(
             (pass_params.scene.scene.static_drawables().len() as u32 + 63) / 64,
@@ -286,18 +289,21 @@ impl ShadowMapPass {
             return;
         }
 
+        let mut batch = cmd_buffer.barrier_batch();
         let draw_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             Self::DRAW_BUFFER_NAME,
             BarrierSync::INDIRECT,
             BarrierAccess::INDIRECT_READ,
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         let mut cascade_index = 0u32;
         for cascade in &self.cascades {
+            let mut batch = cmd_buffer.barrier_batch();
             let shadow_map = pass_params.resources.access_view(
-                cmd_buffer,
+                &mut batch,
                 Self::SHADOW_MAP_NAME,
                 BarrierSync::EARLY_DEPTH,
                 BarrierAccess::DEPTH_STENCIL_READ | BarrierAccess::DEPTH_STENCIL_WRITE,
@@ -314,8 +320,7 @@ impl ShadowMapPass {
                 },
                 HistoryResourceEntry::Current,
             );
-
-            cmd_buffer.flush_barriers();
+            std::mem::drop(batch);
 
             cmd_buffer.begin_render_pass(&RenderPassBeginInfo {
                 render_targets: &[],

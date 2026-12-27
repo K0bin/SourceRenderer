@@ -73,13 +73,17 @@ impl ClusteringPass {
         let screen_to_view_cbuffer = command_buffer
             .upload_dynamic_data(pass_params.device, &[screen_to_view], BufferUsage::STORAGE)
             .unwrap();
+
+        let mut batch = command_buffer.barrier_batch();
         let clusters_buffer = pass_params.resources.access_buffer(
-            command_buffer,
+            &mut batch,
             Self::CLUSTERS_BUFFER_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
+
         debug_assert!(
             clusters_buffer.length() as u32
                 >= cluster_count.x

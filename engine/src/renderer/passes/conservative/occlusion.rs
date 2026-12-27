@@ -372,7 +372,6 @@ impl OcclusionPass {
                 buffer: BufferRef::Regular(query_buffer),
                 queue_ownership: None,
             }]);
-            command_buffer.flush_barriers();
             command_buffer.copy_query_results_to_buffer(
                 &query_range,
                 &query_buffer,

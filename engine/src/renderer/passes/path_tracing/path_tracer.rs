@@ -75,8 +75,9 @@ impl PathTracerPass {
         blue_noise: &Arc<TextureView>,
         blue_noise_sampler: &Arc<Sampler>,
     ) {
+        let mut batch = cmd_buffer.barrier_batch();
         let texture_uav = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::PATH_TRACING_TARGET,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -86,7 +87,7 @@ impl PathTracerPass {
             HistoryResourceEntry::Current,
         );
         let texture_uav_history = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::PATH_TRACING_TARGET,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -95,6 +96,7 @@ impl PathTracerPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Past,
         );
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets
@@ -122,7 +124,6 @@ impl PathTracerPass {
         cmd_buffer.bind_sampler(BindingFrequency::VeryFrequent, 3, &self.sampler);
         let info = texture_uav.texture().info();
 
-        cmd_buffer.flush_barriers();
         cmd_buffer.finish_binding();
         cmd_buffer.dispatch((info.width + 7) / 8, (info.height + 7) / 8, 1);
     }

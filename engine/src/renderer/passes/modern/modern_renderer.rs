@@ -97,7 +97,6 @@ impl ModernRenderer {
             resources,
         );
 
-        init_cmd_buffer.flush_barriers();
         device.flush();
 
         device.submit(QueueType::Graphics, init_cmd_buffer.finish());
@@ -519,7 +518,8 @@ impl RenderPath for ModernRenderer {
         let backbuffer = swapchain.next_backbuffer()?;
         let backbuffer_handle = swapchain.backbuffer_handle(&backbuffer);
 
-        cmd_buf.barrier(&[Barrier::RawTextureBarrier {
+        let mut batch = cmd_buf.barrier_batch();
+        batch.barrier(Barrier::RawTextureBarrier {
             old_sync: BarrierSync::empty(),
             new_sync: BarrierSync::COPY,
             old_access: BarrierAccess::empty(),
@@ -529,10 +529,11 @@ impl RenderPath for ModernRenderer {
             texture: backbuffer_handle,
             range: BarrierTextureRange::default(),
             queue_ownership: None,
-        }]);
-        cmd_buf.flush_barriers();
+        });
+        std::mem::drop(batch);
         cmd_buf.blit_to_handle(&*output_texture, 0, 0, backbuffer_handle, 0, 0);
-        cmd_buf.barrier(&[Barrier::RawTextureBarrier {
+        let mut batch = cmd_buf.barrier_batch();
+        batch.barrier(Barrier::RawTextureBarrier {
             old_sync: BarrierSync::COPY,
             new_sync: BarrierSync::empty(),
             old_access: BarrierAccess::COPY_WRITE,
@@ -542,7 +543,8 @@ impl RenderPath for ModernRenderer {
             texture: backbuffer_handle,
             range: BarrierTextureRange::default(),
             queue_ownership: None,
-        }]);
+        });
+        std::mem::drop(batch);
         std::mem::drop(output_texture);*/
 
         let backbuffer = swapchain.next_backbuffer()?;

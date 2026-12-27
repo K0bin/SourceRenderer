@@ -204,7 +204,6 @@ impl DearImguiRenderer {
             }
         }
 
-        command_buffer.flush_barriers();
         command_buffer.end_label();
 
         command_buffer.begin_label("Copies");
@@ -329,7 +328,6 @@ impl DearImguiRenderer {
                             range: Default::default(),
                             queue_ownership: None,
                         }]);
-                        command_buffer.flush_barriers();
                     }
 
                     match texture_request.uploaded(*imgui_id) {
@@ -355,7 +353,6 @@ impl DearImguiRenderer {
             }
         }
 
-        command_buffer.flush_barriers();
         command_buffer.end_label();
 
         command_buffer.begin_label("Post-Copy Barriers");
@@ -381,8 +378,6 @@ impl DearImguiRenderer {
             }
         }
         command_buffer.end_label();
-
-        command_buffer.flush_barriers();
 
         command_buffer.begin_label("Drawing");
         command_buffer.begin_render_pass(&RenderPassBeginInfo {

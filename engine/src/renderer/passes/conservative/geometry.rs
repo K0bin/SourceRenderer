@@ -183,6 +183,7 @@ impl GeometryPass {
         let view = &pass_params.scene.scene.views()[pass_params.scene.active_view_index];
 
         cmd_buffer.begin_label("Geometry pass");
+        let mut batch = cmd_buffer.barrier_batch();
         let static_drawables = pass_params.scene.scene.static_drawables();
 
         let (width, height) = {
@@ -193,7 +194,7 @@ impl GeometryPass {
         };
 
         let rtv = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::GEOMETRY_PASS_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_READ | BarrierAccess::RENDER_TARGET_WRITE,
@@ -204,7 +205,7 @@ impl GeometryPass {
         );
 
         let prepass_depth = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             depth_name,
             BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH,
             BarrierAccess::DEPTH_STENCIL_READ,
@@ -215,7 +216,7 @@ impl GeometryPass {
         );
 
         let ssao = pass_params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             SsaoPass::SSAO_TEXTURE_NAME,
             BarrierSync::FRAGMENT_SHADER | BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -226,7 +227,7 @@ impl GeometryPass {
         );
 
         let light_bitmask_buffer = pass_params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             light_binning::LightBinningPass::LIGHT_BINNING_BUFFER_NAME,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::STORAGE_READ,
@@ -236,7 +237,7 @@ impl GeometryPass {
         let rt_shadows: TextureAccessor;
         let shadows = if pass_params.device.supports_ray_tracing_pipeline() {
             rt_shadows = pass_params.resources.access_view(
-                cmd_buffer,
+                &mut batch,
                 RTShadowPass::SHADOWS_TEXTURE_NAME,
                 BarrierSync::FRAGMENT_SHADER,
                 BarrierAccess::SAMPLING_READ,
@@ -253,12 +254,14 @@ impl GeometryPass {
         let clusters = pass_params
             .resources
             .access_buffer(
-                cmd_buffer,
+                &mut batch,
                 ClusteringPass::CLUSTERS_BUFFER_NAME,
                 BarrierSync::FRAGMENT_SHADER,
                 BarrierAccess::STORAGE_READ,
                 HistoryResourceEntry::Current,
             );
+
+        std::mem::drop(batch);
 
         let assets = &pass_params.assets;
         let lightmap = pass_params.scene.lightmap;

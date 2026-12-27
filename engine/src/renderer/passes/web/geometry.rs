@@ -159,7 +159,9 @@ impl GeometryPass {
         height: u32,
         assets: &RendererAssetsReadOnly<'_>,
     ) {
-        cmd_buffer.barrier(&[Barrier::RawTextureBarrier {
+        let mut barrier_batch = cmd_buffer.barrier_batch();
+
+        barrier_batch.barrier(Barrier::RawTextureBarrier {
             old_sync: BarrierSync::empty(),
             new_sync: BarrierSync::RENDER_TARGET,
             old_access: BarrierAccess::empty(),
@@ -169,10 +171,10 @@ impl GeometryPass {
             texture: backbuffer_handle,
             range: BarrierTextureRange::default(),
             queue_ownership: None,
-        }]);
+        });
 
         let dsv = resources.access_view(
-            cmd_buffer,
+            &mut barrier_batch,
             Self::DEPTH_TEXTURE_NAME,
             BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH,
             BarrierAccess::DEPTH_STENCIL_READ | BarrierAccess::DEPTH_STENCIL_WRITE,
@@ -182,7 +184,8 @@ impl GeometryPass {
             HistoryResourceEntry::Current,
         );
 
-        cmd_buffer.flush_barriers();
+        std::mem::drop(barrier_batch);
+
         cmd_buffer.begin_render_pass(&RenderPassBeginInfo {
             render_targets: &[RenderTarget {
                 view: &backbuffer,

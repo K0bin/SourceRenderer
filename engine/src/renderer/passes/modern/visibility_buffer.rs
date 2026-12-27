@@ -149,8 +149,10 @@ impl VisibilityBufferPass {
         params: &RenderPassParameters<'_>,
     ) {
         cmd_buffer.begin_label("Visibility Buffer pass");
+        let mut batch = cmd_buffer.barrier_batch();
+
         let draw_buffer = params.resources.access_buffer(
-            cmd_buffer,
+            &mut batch,
             DrawPrepPass::INDIRECT_DRAW_BUFFER,
             BarrierSync::INDIRECT,
             BarrierAccess::INDIRECT_READ,
@@ -158,7 +160,7 @@ impl VisibilityBufferPass {
         );
 
         let barycentrics_rtv = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::BARYCENTRICS_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_WRITE,
@@ -169,7 +171,7 @@ impl VisibilityBufferPass {
         );
 
         let primitive_id_rtv = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::PRIMITIVE_ID_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_WRITE,
@@ -180,7 +182,7 @@ impl VisibilityBufferPass {
         );
 
         let dsv = params.resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::DEPTH_TEXTURE_NAME,
             BarrierSync::LATE_DEPTH | BarrierSync::EARLY_DEPTH,
             BarrierAccess::DEPTH_STENCIL_READ | BarrierAccess::DEPTH_STENCIL_WRITE,
@@ -189,6 +191,7 @@ impl VisibilityBufferPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         cmd_buffer.begin_render_pass(&RenderPassBeginInfo {
             render_targets: &[

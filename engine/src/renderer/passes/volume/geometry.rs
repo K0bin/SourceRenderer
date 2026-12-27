@@ -519,11 +519,13 @@ impl GeometryPass {
             return;
         }
 
+        let mut batch = cmd_buffer.barrier_batch();
+
         let color_tex_info = resources.texture_info(Self::COLOR_TEXTURE_NAME);
         let color_tex_extent = Vec2UI::new(color_tex_info.width, color_tex_info.height);
 
         let color_view = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::COLOR_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_READ | BarrierAccess::RENDER_TARGET_WRITE,
@@ -534,7 +536,7 @@ impl GeometryPass {
         );
 
         let sss_view = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::SSS_INTENSITY_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_READ | BarrierAccess::RENDER_TARGET_WRITE,
@@ -545,7 +547,7 @@ impl GeometryPass {
         );
 
         let dsv = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::DEPTH_TEXTURE_NAME,
             BarrierSync::EARLY_DEPTH | BarrierSync::LATE_DEPTH,
             BarrierAccess::DEPTH_STENCIL_READ | BarrierAccess::DEPTH_STENCIL_WRITE,
@@ -555,7 +557,7 @@ impl GeometryPass {
             HistoryResourceEntry::Current,
         );
         let normals_view = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             Self::VIEW_SPACE_NORMALS_TEXTURE_NAME,
             BarrierSync::RENDER_TARGET,
             BarrierAccess::RENDER_TARGET_WRITE,
@@ -566,7 +568,7 @@ impl GeometryPass {
         );
 
         let integration_lut = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             ibl_textures.preintegration_nap_texture_name,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -576,7 +578,7 @@ impl GeometryPass {
             HistoryResourceEntry::Current,
         );
         let env_map_diffuse = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             ibl_textures.filtered_diffuse_environment_map_texture_name,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -591,7 +593,7 @@ impl GeometryPass {
         let env_specular_info =
             resources.texture_info(ibl_textures.filtered_specular_environment_map_teture_name);
         let env_map_specular = resources.access_view(
-            cmd_buffer,
+            &mut batch,
             ibl_textures.filtered_specular_environment_map_teture_name,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -611,7 +613,7 @@ impl GeometryPass {
             for drawable in params.scene.scene.volume_mesh_instances() {
                 let name = MarchingCubesPass::index_buffer_name(drawable.entity);
                 let slice = resources.access_buffer(
-                    cmd_buffer,
+                    &mut batch,
                     &MarchingCubesPass::index_buffer_name(drawable.entity),
                     BarrierSync::INDEX_INPUT | BarrierSync::INDIRECT,
                     BarrierAccess::INDEX_READ | BarrierAccess::INDIRECT_READ,
@@ -624,7 +626,7 @@ impl GeometryPass {
             for drawable in params.scene.scene.volume_mesh_instances() {
                 let name = MarchingCubesPass::culling_buffer_name(drawable.entity);
                 let slice = resources.access_buffer(
-                    cmd_buffer,
+                    &mut batch,
                     &name,
                     BarrierSync::INDIRECT | task_stage_if_supported,
                     BarrierAccess::INDIRECT_READ | BarrierAccess::STORAGE_READ,
@@ -634,7 +636,7 @@ impl GeometryPass {
             }
         }
 
-        cmd_buffer.flush_barriers();
+        std::mem::drop(batch);
 
         cmd_buffer.begin_label("Geometry");
 

@@ -95,8 +95,10 @@ impl TAAPass {
     ) {
         cmd_buf.begin_label("TAA pass");
 
+        let mut batch = cmd_buf.barrier_batch();
+
         let output_srv = pass_params.resources.access_view(
-            cmd_buf,
+            &mut batch,
             input_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -107,7 +109,7 @@ impl TAAPass {
         );
 
         let taa_uav = pass_params.resources.access_view(
-            cmd_buf,
+            &mut batch,
             Self::TAA_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::STORAGE_WRITE,
@@ -118,7 +120,7 @@ impl TAAPass {
         );
 
         let taa_history_srv = pass_params.resources.access_view(
-            cmd_buf,
+            &mut batch,
             Self::TAA_TEXTURE_NAME,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -133,7 +135,7 @@ impl TAAPass {
         let mut barycentrics_view = Option::<TextureAccessor>::None;
         if !visibility_buffer {
             motion_srv = Some(pass_params.resources.access_view(
-                cmd_buf,
+                &mut batch,
                 motion_name.unwrap(),
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::SAMPLING_READ,
@@ -144,7 +146,7 @@ impl TAAPass {
             ));
         } else {
             id_view = Some(pass_params.resources.access_view(
-                cmd_buf,
+                &mut batch,
                 super::modern::VisibilityBufferPass::PRIMITIVE_ID_TEXTURE_NAME,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_READ,
@@ -154,7 +156,7 @@ impl TAAPass {
                 HistoryResourceEntry::Current,
             ));
             barycentrics_view = Some(pass_params.resources.access_view(
-                cmd_buf,
+                &mut batch,
                 super::modern::VisibilityBufferPass::BARYCENTRICS_TEXTURE_NAME,
                 BarrierSync::COMPUTE_SHADER,
                 BarrierAccess::STORAGE_READ,
@@ -166,7 +168,7 @@ impl TAAPass {
         }
 
         let depth_srv = pass_params.resources.access_view(
-            cmd_buf,
+            &mut batch,
             depth_name,
             BarrierSync::COMPUTE_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -175,6 +177,7 @@ impl TAAPass {
             &TextureViewInfo::default(),
             HistoryResourceEntry::Current,
         );
+        std::mem::drop(batch);
 
         let pipeline = pass_params
             .assets

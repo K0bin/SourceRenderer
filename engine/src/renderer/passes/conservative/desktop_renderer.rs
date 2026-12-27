@@ -101,7 +101,6 @@ impl ConservativeRenderer {
         });
         let blit = BlitPass::new(resources, assets, swapchain.format());
 
-        init_cmd_buffer.flush_barriers();
         device.flush();
 
         device.submit(QueueType::Graphics, init_cmd_buffer.finish());
@@ -442,8 +441,9 @@ impl RenderPath for ConservativeRenderer {
         );
         self.sharpen.execute(&mut cmd_buf, &params);
 
+        let mut batch = cmd_buf.barrier_batch();
         let sharpened_texture = params.resources.access_texture(
-            &mut cmd_buf,
+            &mut batch,
             SharpenPass::SHAPENED_TEXTURE_NAME,
             &BarrierTextureRange::default(),
             BarrierSync::COPY,
@@ -457,7 +457,8 @@ impl RenderPath for ConservativeRenderer {
         let backbuffer_view = swapchain.backbuffer_view(&backbuffer);
         let backbuffer_handle = swapchain.backbuffer_handle(&backbuffer);
 
-        cmd_buf.barrier(&[Barrier::RawTextureBarrier {
+        let mut batch = cmd_buf.barrier_batch();
+        batch.barrier(Barrier::RawTextureBarrier {
             old_sync: BarrierSync::empty(),
             new_sync: BarrierSync::RENDER_TARGET, // BarrierSync::COPY,
             old_access: BarrierAccess::empty(),
@@ -467,12 +468,13 @@ impl RenderPath for ConservativeRenderer {
             texture: backbuffer_handle,
             range: BarrierTextureRange::default(),
             queue_ownership: None,
-        }]);
-        //cmd_buf.flush_barriers();
+        });
+        std::mem::drop(batch);
+        let mut batch = cmd_buf.barrier_batch();
         //cmd_buf.blit_to_handle(&*sharpened_texture, 0, 0, swapchain.backbuffer_handle(), 0, 0);
         std::mem::drop(sharpened_texture);
         let sharpened_view = params.resources.access_view(
-            &mut cmd_buf,
+            &mut batch,
             SharpenPass::SHAPENED_TEXTURE_NAME,
             BarrierSync::FRAGMENT_SHADER,
             BarrierAccess::SAMPLING_READ,
@@ -482,7 +484,7 @@ impl RenderPath for ConservativeRenderer {
             HistoryResourceEntry::Current,
         );
         let sampler = params.resources.linear_sampler();
-        cmd_buf.flush_barriers();
+        std::mem::drop(batch);
 
         let resolution = Vec2UI::new(swapchain.width(), swapchain.height());
         self.blit_pass.execute(
@@ -495,7 +497,8 @@ impl RenderPath for ConservativeRenderer {
             resolution,
         );
         std::mem::drop(sharpened_view);
-        cmd_buf.barrier(&[Barrier::RawTextureBarrier {
+        let mut batch = cmd_buf.barrier_batch();
+        batch.barrier(Barrier::RawTextureBarrier {
             old_sync: BarrierSync::RENDER_TARGET, // BarrierSync::COPY,
             new_sync: BarrierSync::empty(),
             old_access: BarrierAccess::RENDER_TARGET_WRITE, // BarrierAccess::COPY_WRITE,
@@ -505,7 +508,8 @@ impl RenderPath for ConservativeRenderer {
             texture: backbuffer_handle,
             range: BarrierTextureRange::default(),
             queue_ownership: None,
-        }]);
+        });
+        std::mem::drop(batch);
 
         Ok(RenderPathResult {
             cmd_buffer: cmd_buf.finish(),

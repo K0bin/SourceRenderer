@@ -51,6 +51,23 @@ pub enum Barrier<'a> {
     },
 }
 
+pub struct BarrierBatch<'barrier_batch, 'cmd_buffer : 'barrier_batch> {
+    cmd_buffer: &'barrier_batch mut CommandBuffer<'cmd_buffer>,
+    pending_barriers: SmallVec<[Barrier<'barrier_batch>; 4]>,
+}
+
+impl<'a, 'b : 'a> BarrierBatch<'a, 'b> {
+    pub fn barrier(&mut self, barrier: Barrier<'a>) {
+        self.pending_barriers.push(barrier);
+    }
+}
+
+impl<'a, 'b : 'a> Drop for BarrierBatch<'a, 'b> {
+    fn drop(&mut self) {
+        self.cmd_buffer.barrier(&self.pending_barriers);
+    }
+}
+
 #[derive(Clone)]
 pub enum PipelineBinding<'a> {
     Graphics(&'a super::GraphicsPipeline),
@@ -818,8 +835,6 @@ impl<'a> CommandBuffer<'a> {
     }
 
     pub fn finish(mut self) -> FinishedCommandBuffer {
-        self.flush_barriers();
-
         self.finished = true;
 
         let cmd_buffer = unsafe {
@@ -934,6 +949,13 @@ impl<'a> CommandBuffer<'a> {
         }
     }
 
+    pub fn barrier_batch(&mut self) -> BarrierBatch<'_, 'a> {
+        BarrierBatch::<'_, 'a> {
+            cmd_buffer: self,
+            pending_barriers: SmallVec::new(),
+        }
+    }
+
     pub fn barrier(&mut self, barriers: &[Barrier]) {
         if DEBUG_FORCE_FAT_BARRIER {
             self.fat_barrier();
@@ -1025,10 +1047,6 @@ impl<'a> CommandBuffer<'a> {
         unsafe {
             self.cmd_buffer_handle.barrier(&core_barriers);
         }
-    }
-
-    pub fn flush_barriers(&mut self) {
-        // TODO batch barriers
     }
 
     pub fn begin_render_pass(&mut self, renderpass_info: &RenderPassBeginInfo) {

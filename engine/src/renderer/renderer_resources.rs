@@ -38,9 +38,13 @@ enum TrackedBufferType {
 }
 
 pub struct TrackedBuffer {
+    buffer: TrackedBufferType,
+    flags: RefCell<TrackedBufferFlags>,
+}
+
+pub struct TrackedBufferFlags {
     stages: BarrierSync,
     access: BarrierAccess,
-    buffer: TrackedBufferType,
 }
 
 impl TrackedBufferType {
@@ -65,22 +69,13 @@ pub enum ResourceViewType<'a, T> {
 }
 
 pub struct BufferAccessor<'a> {
-    view_type: ResourceViewType<'a, TrackedBuffer>,
+    buffer: &'a TrackedBufferType,
+    view_type: ResourceViewType<'a, TrackedBufferFlags>,
 }
 impl BufferAccessor<'_> {
-    pub fn buffer_ref(&self) -> BufferRef<'_> {
-        match &self.view_type {
-            ResourceViewType::Mut(b) => b.buffer.buffer_ref(),
-            ResourceViewType::Ref(b) => b.buffer.buffer_ref(),
-        }
-    }
+    pub fn buffer_ref(&self) -> BufferRef<'_> { self.buffer.buffer_ref() }
 
-    pub fn length(&self) -> u64 {
-        match &self.view_type {
-            ResourceViewType::Mut(b) => b.buffer.length(),
-            ResourceViewType::Ref(b) => b.buffer.length(),
-        }
-    }
+    pub fn length(&self) -> u64 { self.buffer.length() }
 }
 
 pub struct TextureAccessor<'a> {
@@ -125,7 +120,7 @@ fn calculate_subresource(mip_level: u32, mip_length: u32, array_layer: u32) -> u
 pub struct RendererResources {
     device: Arc<Device>,
     textures: HashMap<String, AB<TrackedTexture>>,
-    buffers: HashMap<String, AB<RefCell<TrackedBuffer>>>,
+    buffers: HashMap<String, AB<TrackedBuffer>>,
     nearest_sampler: Arc<Sampler>,
     linear_sampler: Arc<Sampler>,
     current_pass: ABEntry,
@@ -245,23 +240,27 @@ impl RendererResources {
         let old = self.buffers.insert(
             name.to_string(),
             AB {
-                a: RefCell::new(TrackedBuffer {
-                    stages: BarrierSync::empty(),
-                    access: BarrierAccess::empty(),
+                a: TrackedBuffer {
+                    flags: RefCell::new(TrackedBufferFlags {
+                        stages: BarrierSync::empty(),
+                        access: BarrierAccess::empty(),
+                    }),
                     buffer: TrackedBufferType::Regular(self
                         .device
                         .create_buffer(info, memory_usage, Some(name))
                         .unwrap()),
-                }),
+                },
                 b: has_history.then(|| {
-                    RefCell::new(TrackedBuffer {
-                        stages: BarrierSync::empty(),
-                        access: BarrierAccess::empty(),
+                    TrackedBuffer {
+                        flags: RefCell::new(TrackedBufferFlags {
+                            stages: BarrierSync::empty(),
+                            access: BarrierAccess::empty(),
+                        }),
                         buffer: TrackedBufferType::Regular(self
                             .device
                             .create_buffer(info, memory_usage, Some(&(name.to_string() + "_b")))
                             .unwrap()),
-                    })
+                    }
                 }),
             },
         );
@@ -289,8 +288,8 @@ impl RendererResources {
     #[inline]
     pub fn buffer_range(&self, name: &str) -> Range {
         let entry = self.buffers.get(name);
-        let buffer_ref = entry.unwrap().a.borrow();
-        match &buffer_ref.buffer {
+        let buffer_ref = entry.unwrap();
+        match &buffer_ref.a.buffer {
             TrackedBufferType::Transient(b) => b.range(),
             TrackedBufferType::Regular(b) => b.range()
         }
@@ -312,9 +311,9 @@ impl RendererResources {
         self.textures.keys().map(|k| k.as_str()).collect()
     }
 
-    pub fn access_texture<'a>(
-        &'a self,
-        cmd_buffer: &mut CommandBuffer,
+    pub fn access_texture<'tracker : 'accessor, 'accessor : 'barrier_batch, 'barrier_batch, 'cmd_buffer : 'barrier_batch>(
+        &'tracker self,
+        barrier_batch: &mut BarrierBatch<'barrier_batch, 'cmd_buffer>,
         name: &str,
         range: &BarrierTextureRange,
         mut stages: BarrierSync,
@@ -322,7 +321,7 @@ impl RendererResources {
         mut layout: TextureLayout,
         discard: bool,
         history: HistoryResourceEntry,
-    ) -> TextureAccessor<'a> {
+    ) -> TextureAccessor<'accessor> {
         let texture_ab = self
             .textures
             .get(name)
@@ -393,7 +392,7 @@ impl RendererResources {
                         );
                     }
 
-                    cmd_buffer.barrier(&[Barrier::TextureBarrier {
+                    barrier_batch.barrier(Barrier::TextureBarrier {
                         old_sync: subresource_clone.stages,
                         new_sync: stages,
                         old_layout: if !discard {
@@ -416,7 +415,7 @@ impl RendererResources {
                             mip_level_length: 1,
                         },
                         queue_ownership: None,
-                    }]);
+                    });
                     if access.is_write()
                         || subresource_clone.access.is_write()
                         || subresource_clone.layout != layout
@@ -448,9 +447,9 @@ impl RendererResources {
         }
     }
 
-    pub fn access_view<'a>(
-        &'a self,
-        cmd_buffer: &mut CommandBuffer,
+    pub fn access_view<'tracker : 'accessor, 'accessor : 'barrier_batch, 'barrier_batch, 'cmd_buffer : 'barrier_batch>(
+        &'tracker self,
+        barrier_batch: &mut BarrierBatch<'barrier_batch, 'cmd_buffer>,
         name: &str,
         stages: BarrierSync,
         access: BarrierAccess,
@@ -458,9 +457,9 @@ impl RendererResources {
         discard: bool,
         info: &TextureViewInfo,
         history: HistoryResourceEntry,
-    ) -> TextureAccessor<'a> {
+    ) -> TextureAccessor<'accessor> {
         let mut accessor = self.access_texture(
-            cmd_buffer,
+            barrier_batch,
             name,
             &info.into(),
             stages,
@@ -517,14 +516,14 @@ impl RendererResources {
         self.textures.contains_key(name) || self.buffers.contains_key(name)
     }
 
-    pub fn access_buffer<'a>(
-        &'a self,
-        cmd_buffer: &mut CommandBuffer,
+    pub fn access_buffer<'tracker : 'accessor, 'accessor : 'barrier_batch, 'barrier_batch, 'cmd_buffer : 'barrier_batch>(
+        &'tracker self,
+        barrier_batch: &mut BarrierBatch<'barrier_batch, 'cmd_buffer>,
         name: &str,
         mut stages: BarrierSync,
         mut access: BarrierAccess,
         history: HistoryResourceEntry,
-    ) -> BufferAccessor<'a> {
+    ) -> BufferAccessor<'accessor> {
         debug_assert_eq!(
             access
                 & !(BarrierAccess::VERTEX_INPUT_READ
@@ -593,22 +592,22 @@ impl RendererResources {
             == (self.current_pass == ABEntry::A)
             && buffer_ab.b.is_some();
 
-        let buffer_refcell = if !use_b_resource {
+        let tracked_buffer = if !use_b_resource {
             &buffer_ab.a
         } else {
             buffer_ab.b.as_ref().unwrap()
         };
 
-        let mut buffer_mut = buffer_refcell.borrow_mut();
+        let mut buffer_flags_mut = tracked_buffer.flags.borrow_mut();
 
         let needs_barrier = access.is_write()
-            || buffer_mut.access.is_write()
-            || !buffer_mut.access.contains(access)
-            || !buffer_mut.stages.contains(stages);
+            || buffer_flags_mut.access.is_write()
+            || !buffer_flags_mut.access.contains(access)
+            || !buffer_flags_mut.stages.contains(stages);
         if needs_barrier {
             if WARN_ABOUT_READ_TO_READ_BARRIERS
                 && !access.is_write()
-                && !buffer_mut.access.is_write()
+                && !buffer_flags_mut.access.is_write()
             {
                 log::warn!(
                     "READ TO READ BARRIER: Buffer: \"{}\", stage: {:?}, access: {:?}",
@@ -618,48 +617,51 @@ impl RendererResources {
                 );
             }
 
-            cmd_buffer.barrier(&[Barrier::BufferBarrier {
-                old_sync: buffer_mut.stages,
+            barrier_batch.barrier(Barrier::BufferBarrier {
+                old_sync: buffer_flags_mut.stages,
                 new_sync: stages,
-                old_access: buffer_mut.access & BarrierAccess::write_mask(),
+                old_access: buffer_flags_mut.access & BarrierAccess::write_mask(),
                 new_access: access,
-                buffer: buffer_mut.buffer.buffer_ref(),
+                buffer: tracked_buffer.buffer.buffer_ref(),
                 queue_ownership: None,
-            }]);
-            if access.is_write() || buffer_mut.access.is_write() {
-                buffer_mut.access = access;
-                buffer_mut.stages = stages;
+            });
+            if access.is_write() || buffer_flags_mut.access.is_write() {
+                buffer_flags_mut.access = access;
+                buffer_flags_mut.stages = stages;
             } else {
-                buffer_mut.access |= access;
-                buffer_mut.stages |= stages;
+                buffer_flags_mut.access |= access;
+                buffer_flags_mut.stages |= stages;
             }
         }
 
         let inner = if access.is_write() {
-            ResourceViewType::Mut(buffer_mut)
+            ResourceViewType::Mut(buffer_flags_mut)
         } else {
-            std::mem::drop(buffer_mut);
-            ResourceViewType::Ref(buffer_refcell.borrow())
+            std::mem::drop(buffer_flags_mut);
+            ResourceViewType::Ref(tracked_buffer.flags.borrow())
         };
         BufferAccessor {
             view_type: inner,
+            buffer: &tracked_buffer.buffer,
         }
     }
 
     pub fn track_transient_buffer(&mut self, name: &str, buffer: TransientBufferSlice) {
         self.buffers.insert(name.to_string(), AB {
-            a: RefCell::new(TrackedBuffer {
-                stages: BarrierSync::empty(),
-                access: BarrierAccess::empty() ,
+            a: TrackedBuffer {
+                flags: RefCell::new(TrackedBufferFlags {
+                    stages: BarrierSync::empty(),
+                    access: BarrierAccess::empty(),
+                }),
                 buffer: TrackedBufferType::Transient(buffer),
-            }),
+            },
             b: None
         });
     }
 
     pub fn remove_transient_buffers(&mut self) {
         self.buffers.retain(|_, buffer| {
-            if let &TrackedBufferType::Regular(_) = &buffer.a.borrow().buffer {
+            if let &TrackedBufferType::Regular(_) = &buffer.a.buffer {
                 true
             } else {
                 false
