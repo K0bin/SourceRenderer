@@ -12,5 +12,7 @@ serde_json = "1.0"
 sourcerenderer_core = { path = "../core" }
 bitflags = "2.13"
 simple_logger = "5.2"
-naga = { version = "30.0", features = ["spv-in", "wgsl-out"] }
+naga = { version = "31.0", features = ["spv-in", "wgsl-out"] }
 target-tuple = "1.0.2"
+rayon = "1.12"
+sha256 = "1.6"

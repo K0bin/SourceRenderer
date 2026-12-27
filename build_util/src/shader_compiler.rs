@@ -2,6 +2,7 @@ use core::panic;
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_void};
 use std::fs::*;
+use std::hash::Hash;
 use std::io::{Read, Write};
 use std::path::*;
 use std::process::Command;
@@ -12,10 +13,12 @@ use log::{error, info, warn};
 use naga::back::wgsl::WriterFlags;
 use naga::front::spv::Options;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
+use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
+use sha256::Sha256Digest;
 use spirv_cross_sys;
 
 use sourcerenderer_core::{Vec3UI, gpu};
-
+use sourcerenderer_core::gpu::PackedShader;
 use super::spirv_transformer::*;
 
 fn make_spirv_cross_msl_version(major: u32, minor: u32, patch: u32) -> u32 {
@@ -35,68 +38,70 @@ pub fn compile_shaders<F>(
 {
     println!("cargo:rerun-if-changed={}", source_dir.to_str().unwrap());
     let contents = read_dir(&source_dir).expect("Shader directory couldn't be opened.");
-    contents
-        .filter(|file_result| file_result.is_ok())
-        .map(|file_result| file_result.unwrap())
-        .filter(|file| {
-            file.path()
-                .extension()
-                .and_then(|os_str| os_str.to_str())
-                .unwrap_or("")
-                == "glsl"
-                && !file
-                    .path()
-                    .file_stem()
-                    .and_then(|ext| ext.to_str())
-                    .map(|s| s.contains(".inc"))
-                    .unwrap_or(false)
-                && file_filter(&file.path())
-        })
-        .for_each(|file| {
-            let file_path = file.path();
-            if shading_languages.intersects(
-                ShadingLanguage::SpirV
+
+    let files =
+        contents
+            .filter_map(|file_result| file_result.ok())
+            .map(|file| file.path())
+            .filter(|file_path| {
+                let extension = file_path.extension();
+                if extension.map(|ext| ext != "glsl").unwrap_or(true) {
+                    return false;
+                }
+                let stem = file_path.file_stem().and_then(|file_stem| file_stem.to_str());
+                if let Some(stem) = stem {
+                    if stem.contains(".inc") {
+                        return false;
+                    }
+                }
+                file_filter(&file_path)
+            })
+            .collect::<Vec<_>>();
+
+    files.par_iter().for_each(|file_path| {
+        if shading_languages.intersects(
+            ShadingLanguage::SpirV
+                | ShadingLanguage::Air
+                | ShadingLanguage::Dxil
+                | ShadingLanguage::Wgsl,
+        ) {
+            compile_shader(
+                &file_path,
+                out_dir,
+                shading_languages
+                    & (ShadingLanguage::SpirV
                     | ShadingLanguage::Air
                     | ShadingLanguage::Dxil
-                    | ShadingLanguage::Wgsl,
-            ) {
-                compile_shader(
-                    &file_path,
-                    out_dir,
+                    | ShadingLanguage::Wgsl),
+                CompiledShaderFileType::Packed,
+                include_debug_info,
+                arguments,
+            );
+        }
+        if dump_separate_files
+            || shading_languages.intersects(
+            ShadingLanguage::Msl
+                | ShadingLanguage::Hlsl
+                | ShadingLanguage::SpirVPreprocessedForWgsl,
+        )
+        {
+            compile_shader(
+                &file_path,
+                out_dir,
+                if dump_separate_files {
                     shading_languages
-                        & (ShadingLanguage::SpirV
-                            | ShadingLanguage::Air
-                            | ShadingLanguage::Dxil
-                            | ShadingLanguage::Wgsl),
-                    CompiledShaderFileType::Packed,
-                    include_debug_info,
-                    arguments,
-                );
-            }
-            if dump_separate_files
-                || shading_languages.intersects(
-                    ShadingLanguage::Msl
+                } else {
+                    shading_languages
+                        & (ShadingLanguage::Msl
                         | ShadingLanguage::Hlsl
-                        | ShadingLanguage::SpirVPreprocessedForWgsl,
-                )
-            {
-                compile_shader(
-                    &file_path,
-                    out_dir,
-                    if dump_separate_files {
-                        shading_languages
-                    } else {
-                        shading_languages
-                            & (ShadingLanguage::Msl
-                                | ShadingLanguage::Hlsl
-                                | ShadingLanguage::SpirVPreprocessedForWgsl)
-                    },
-                    CompiledShaderFileType::SingleShader,
-                    include_debug_info,
-                    arguments,
-                );
-            }
-        });
+                        | ShadingLanguage::SpirVPreprocessedForWgsl)
+                },
+                CompiledShaderFileType::SingleShader,
+                include_debug_info,
+                arguments,
+            );
+        }
+    });
 }
 
 bitflags! {
@@ -224,6 +229,7 @@ unsafe extern "C" fn spirv_cross_error_callback(userdata: *mut c_void, error: *c
 
 fn read_metadata(
     spirv: &[u8],
+    spirv_hash: String,
     shader_name: &str,
     shader_type: gpu::ShaderType,
 ) -> gpu::PackedShader {
@@ -719,6 +725,7 @@ fn read_metadata(
         .for_each(|set| set.sort_by_key(|r| r.binding));
 
     gpu::PackedShader {
+        source_hash: spirv_hash,
         push_constant_size,
         resources: resources.map(|r| r.into_boxed_slice()),
         shader_type,
@@ -1032,56 +1039,92 @@ fn compile_shader_spirv_cross(
     }
 }
 
-enum CompiledShaderType<'a> {
+#[derive(Clone, Copy)]
+enum CompiledShaderData<'a> {
     Packed(&'a gpu::PackedShader),
     Source(&'a String),
     Bytecode(&'a [u8]),
 }
 
-fn write_shader(
+impl CompiledShaderData<'_> {
+    fn to_file_type(self) -> CompiledShaderFileType {
+        match self {
+            CompiledShaderData::Packed(_) => CompiledShaderFileType::Packed,
+            _ => CompiledShaderFileType::SingleShader,
+        }
+    }
+}
+
+fn shader_file_path(
     input_shader_path: &Path,
     output_dir: &Path,
     output_shading_language: ShadingLanguage,
-    shader: CompiledShaderType,
-) {
+    file_type: CompiledShaderFileType,
+) -> PathBuf {
     let mut compiled_file_name = input_shader_path
         .file_stem()
         .unwrap()
         .to_str()
         .unwrap()
         .to_string();
-    match &shader {
-        CompiledShaderType::Packed(_) => compiled_file_name.push_str(".json"),
-        CompiledShaderType::Bytecode(_) | CompiledShaderType::Source(_) => {
-            match output_shading_language {
-                ShadingLanguage::SpirV => compiled_file_name.push_str(".spv"),
-                ShadingLanguage::SpirVPreprocessedForWgsl => {
-                    compiled_file_name.push_str(".wgsl_prep.spv")
-                }
-                ShadingLanguage::Dxil => compiled_file_name.push_str(".dxil"),
-                ShadingLanguage::Hlsl => compiled_file_name.push_str(".hlsl"),
-                ShadingLanguage::Msl => compiled_file_name.push_str(".metal"),
-                ShadingLanguage::Air => compiled_file_name.push_str(".air"),
-                ShadingLanguage::Wgsl => compiled_file_name.push_str(".wgsl"),
-                _ => panic!(
-                    "write_shader only supports one output shading language at a time when not writing a packed shader"
-                ),
+    if file_type == CompiledShaderFileType::Packed {
+        compiled_file_name.push_str(".json");
+    } else {
+        match output_shading_language {
+            ShadingLanguage::SpirV => compiled_file_name.push_str(".spv"),
+            ShadingLanguage::SpirVPreprocessedForWgsl => {
+                compiled_file_name.push_str(".wgsl_prep.spv")
             }
+            ShadingLanguage::Dxil => compiled_file_name.push_str(".dxil"),
+            ShadingLanguage::Hlsl => compiled_file_name.push_str(".hlsl"),
+            ShadingLanguage::Msl => compiled_file_name.push_str(".metal"),
+            ShadingLanguage::Air => compiled_file_name.push_str(".air"),
+            ShadingLanguage::Wgsl => compiled_file_name.push_str(".wgsl"),
+            _ => panic!(
+                "write_shader only supports one output shading language at a time when not writing a packed shader"
+            ),
         }
     }
     let compiled_file_path = output_dir.join(compiled_file_name);
+    compiled_file_path
+}
+
+fn read_packed_shader_file(
+    input_shader_path: &Path,
+    output_dir: &Path,
+    output_shading_language: ShadingLanguage,
+) -> std::io::Result<PackedShader> {
+    let path = shader_file_path(
+        input_shader_path,
+        output_dir,
+        output_shading_language,
+        CompiledShaderFileType::Packed,
+    );
+    let mut file = File::open(&path)?;
+    let mut buffer = Vec::<u8>::new();
+    file.read_to_end(&mut buffer)?;
+    serde_json::from_slice(&buffer).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "Failed to deserialize packed shader"))
+}
+
+fn write_shader(
+    input_shader_path: &Path,
+    output_dir: &Path,
+    output_shading_language: ShadingLanguage,
+    shader: CompiledShaderData,
+) {
+    let compiled_file_path = shader_file_path(input_shader_path, output_dir, output_shading_language, shader.to_file_type());
 
     match shader {
-        CompiledShaderType::Bytecode(bytecode) => {
+        CompiledShaderData::Bytecode(bytecode) => {
             let mut file = std::fs::File::create(compiled_file_path).expect("Failed to open file");
             file.write_all(bytecode)
                 .expect("Failed to write shader file");
         }
-        CompiledShaderType::Source(source) => {
+        CompiledShaderData::Source(source) => {
             let mut file = std::fs::File::create(compiled_file_path).expect("Failed to open file");
             write!(file, "{}", source).expect("Failed to write shader file");
         }
-        CompiledShaderType::Packed(packed_shader) => {
+        CompiledShaderData::Packed(packed_shader) => {
             let serialized_str =
                 serde_json::to_string(&packed_shader).expect("Failed to serialize");
             let mut file = std::fs::File::create(compiled_file_path).expect("Failed to open file");
@@ -1314,7 +1357,31 @@ pub fn compile_shader(
     }
     let spirv_bytecode = spirv_bytecode_res.unwrap();
 
-    let mut metadata = read_metadata(&spirv_bytecode, shader_name, shader_type);
+    let spirv_hash = spirv_bytecode.digest();
+
+    if output_file_type == CompiledShaderFileType::Packed {
+        let existing_shader = read_packed_shader_file(
+            file_path,
+            output_dir,
+            output_shading_languages,
+        );
+        if let Ok(existing_shader) = existing_shader {
+            let mut has_all_langs = true;
+            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Air) || !existing_shader.shader_air.is_empty();
+            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Dxil) || !existing_shader.shader_dxil.is_empty();
+            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::SpirV) || !existing_shader.shader_spirv.is_empty();
+            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Wgsl) || !existing_shader.shader_wgsl.is_empty();
+            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Msl);
+            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Hlsl);
+            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::SpirVPreprocessedForWgsl);
+            if existing_shader.source_hash == spirv_hash && has_all_langs {
+                log::info!("Skipping shader {:?} because it has not changed.", &file_path);
+                return;
+            }
+        }
+    }
+
+    let mut metadata = read_metadata(&spirv_bytecode, spirv_hash, shader_name, shader_type);
 
     if output_shading_languages.contains(ShadingLanguage::Msl) {
         if output_file_type == CompiledShaderFileType::Packed {
@@ -1332,7 +1399,7 @@ pub fn compile_shader(
                 file_path,
                 output_dir,
                 ShadingLanguage::Msl,
-                CompiledShaderType::Source(&source),
+                CompiledShaderData::Source(&source),
             );
         } else {
             panic!(
@@ -1357,7 +1424,7 @@ pub fn compile_shader(
                 file_path,
                 output_dir,
                 ShadingLanguage::Hlsl,
-                CompiledShaderType::Source(&source),
+                CompiledShaderData::Source(&source),
             );
         }
     }
@@ -1378,7 +1445,7 @@ pub fn compile_shader(
                     file_path,
                     output_dir,
                     ShadingLanguage::Air,
-                    CompiledShaderType::Bytecode(&bytecode),
+                    CompiledShaderData::Bytecode(&bytecode),
                 );
             } else if output_file_type == CompiledShaderFileType::Packed {
                 metadata.shader_air = bytecode;
@@ -1401,7 +1468,7 @@ pub fn compile_shader(
                     file_path,
                     output_dir,
                     ShadingLanguage::Dxil,
-                    CompiledShaderType::Bytecode(&bytecode),
+                    CompiledShaderData::Bytecode(&bytecode),
                 );
             } else if output_file_type == CompiledShaderFileType::Packed {
                 metadata.shader_dxil = bytecode;
@@ -1427,7 +1494,7 @@ pub fn compile_shader(
                 file_path,
                 output_dir,
                 ShadingLanguage::SpirVPreprocessedForWgsl,
-                CompiledShaderType::Bytecode(&prepared_spirv),
+                CompiledShaderData::Bytecode(&prepared_spirv),
             );
         }
 
@@ -1439,7 +1506,7 @@ pub fn compile_shader(
                         file_path,
                         output_dir,
                         ShadingLanguage::Wgsl,
-                        CompiledShaderType::Source(&bytecode),
+                        CompiledShaderData::Source(&bytecode),
                     );
                 } else if output_file_type == CompiledShaderFileType::Packed {
                     metadata.shader_wgsl = bytecode;
@@ -1453,7 +1520,7 @@ pub fn compile_shader(
                 file_path,
                 output_dir,
                 ShadingLanguage::SpirV,
-                CompiledShaderType::Bytecode(&spirv_bytecode),
+                CompiledShaderData::Bytecode(&spirv_bytecode),
             );
         } else if output_file_type == CompiledShaderFileType::Packed {
             metadata.shader_spirv = spirv_bytecode;
@@ -1465,7 +1532,7 @@ pub fn compile_shader(
             file_path,
             output_dir,
             output_shading_languages,
-            CompiledShaderType::Packed(&metadata),
+            CompiledShaderData::Packed(&metadata),
         );
     }
 }

@@ -40,6 +40,7 @@ pub struct Resource {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PackedShader {
+    pub source_hash: String,
     pub push_constant_size: u32,
     pub stage_input_count: u32,
     pub max_stage_input: u32,
