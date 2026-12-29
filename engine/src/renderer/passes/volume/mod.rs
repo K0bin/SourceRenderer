@@ -169,7 +169,8 @@ impl RenderPath for VolumeRenderer {
             && self.ibl_pass.is_ready(assets)
             && self.ssao.is_ready(assets)
             && self.sss_pass.is_ready(assets)
-            && self.vbao.is_ready(assets);
+            && self.vbao.is_ready(assets)
+            && self.raymarch_pass.is_ready(assets);
 
         #[cfg(not(target_arch = "wasm32"))]
         {
