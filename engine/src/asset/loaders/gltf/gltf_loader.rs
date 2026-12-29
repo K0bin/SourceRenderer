@@ -100,14 +100,16 @@ impl GltfLoader {
 
             let mut attribute_flags = MeshAttributeFlags::empty();
             let primitive0 = mesh.primitives().next().unwrap();
-            if primitive0.get(&Semantic::Normals).is_some() {
-                attribute_flags |= MeshAttributeFlags::NORMAL;
-            }
-            if primitive0.get(&Semantic::TexCoords(0)).is_some() {
-                attribute_flags |= MeshAttributeFlags::UV;
-            }
-            if primitive0.get(&Semantic::Colors(0)).is_some() {
-                attribute_flags |= MeshAttributeFlags::COLOR;
+            for (semantic, _accessor) in primitive0.attributes() {
+                if let Some(mesh_attribute) = semantic_to_mesh_attribute(&semantic) {
+                    if mesh_attribute.intersects(MeshAttributeFlags::UV2 | MeshAttributeFlags::TANGENTS) {
+                        log::warn!("Unimplemented semantic: {:?}", semantic);
+                    } else {
+                        attribute_flags |= mesh_attribute;
+                    }
+                } else {
+                    log::warn!("Mesh contains unsupported semantic: {:?}", semantic);
+                }
             }
             assert!(!attribute_flags.is_empty());
 
@@ -130,14 +132,10 @@ impl GltfLoader {
             let mut materials = Vec::<String>::new();
             for primitive in mesh.primitives() {
                 let mut primitive_attribute_flags = MeshAttributeFlags::empty();
-                if primitive.get(&Semantic::Normals).is_some() {
-                    primitive_attribute_flags |= MeshAttributeFlags::NORMAL;
-                }
-                if primitive.get(&Semantic::TexCoords(0)).is_some() {
-                    primitive_attribute_flags |= MeshAttributeFlags::UV;
-                }
-                if primitive.get(&Semantic::Colors(0)).is_some() {
-                    primitive_attribute_flags |= MeshAttributeFlags::COLOR;
+                for (semantic, _accessor) in primitive0.attributes() {
+                    let Some(mut flag) = semantic_to_mesh_attribute(&semantic) else { continue };
+                    flag &= !(MeshAttributeFlags::UV2 | MeshAttributeFlags::TANGENTS); // unimplemented
+                    primitive_attribute_flags |= flag;
                 }
                 debug_assert_eq!(attribute_flags, primitive_attribute_flags);
 
@@ -148,7 +146,8 @@ impl GltfLoader {
                     &primitive,
                     asset_mgr,
                     &mut positions,
-                    &mut attributes_data[positions_start * std::mem::size_of::<Vec3A>() ..],
+                    attribute_flags,
+                    &mut attributes_data[positions_start * attributes_stride ..],
                     attributes_stride,
                     &mut indices,
                     gltf_file_path,
@@ -338,6 +337,7 @@ impl GltfLoader {
         primitive: &'a Primitive<'a>,
         asset_mgr: &'a Arc<AssetManager>,
         output_positions: &'a mut Vec<Vec3A>,
+        attribute_flags: MeshAttributeFlags,
         output_attributes: &mut [u8],
         output_attributes_stride: usize,
         indices: &'a mut Vec<u32>,
@@ -399,16 +399,11 @@ impl GltfLoader {
             gltf_base_folder_path: &str,
             asset_mgr: &Arc<AssetManager>,
             buffer_cache: &'a mut FixedByteSizeCache<FilePageKey, Box<[u8]>>,
-            accessor: Option<Accessor<'a>>,
+            accessor: Accessor<'a>,
             output: &mut [u8],
             output_stride: usize,
             transform: F
         ) {
-            if accessor.is_none() {
-                return;
-            }
-            let accessor = accessor.unwrap();
-
             assert!(accessor.sparse().is_none());
             let view = accessor.view().unwrap();
             let data = load_data(
@@ -513,7 +508,8 @@ impl GltfLoader {
             gltf_file_path
         };
 
-        let vertices_count = primitive.get(&Semantic::Positions).unwrap().count();
+        let positions_accessor = primitive.get(&Semantic::Positions).unwrap();
+        let vertices_count = positions_accessor.count();
         let old_positions_len = output_positions.len();
         output_positions.resize(old_positions_len + vertices_count, Vec3A::new(0.0, 0.0, 0.0));
         let primitive_positions_u8: &mut [u8] = cast_slice_mut(&mut output_positions[old_positions_len .. old_positions_len + vertices_count]);
@@ -522,7 +518,7 @@ impl GltfLoader {
             gltf_base_folder_path,
             asset_mgr,
             buffer_cache,
-            primitive.get(&Semantic::Positions),
+            positions_accessor,
             primitive_positions_u8,
             std::mem::size_of::<Vec3A>(),
             |a, dimensions, component_type| {
@@ -533,149 +529,158 @@ impl GltfLoader {
             },
         ).await;
 
-        load_accessor(
-            gltf_file_path,
-            gltf_base_folder_path,
-            asset_mgr,
-            buffer_cache,
-            primitive.get(&Semantic::Normals),
-            output_attributes,
-            output_attributes_stride,
-            |a, dimensions, component_type| {
-                assert_eq!(component_type, ComponentType::F32);
-                assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
-                let vec: Vec3 = *bytemuck::from_bytes(a);
-                fixup_vec(vec).normalize()
-            },
-        ).await;
+        if let Some(accessor) = primitive.get(&Semantic::Normals) {
+            let output_attributes_normals = &mut output_attributes[attribute_flags.offset(MeshAttributeFlags::NORMAL)..];
+            load_accessor(
+                gltf_file_path,
+                gltf_base_folder_path,
+                asset_mgr,
+                buffer_cache,
+                accessor,
+                output_attributes_normals,
+                output_attributes_stride,
+                |a, dimensions, component_type| {
+                    assert_eq!(component_type, ComponentType::F32);
+                    assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
+                    let vec: Vec3 = *bytemuck::from_bytes(a);
+                    fixup_vec(vec).normalize()
+                },
+            ).await;
+        }
 
-        load_accessor(
-            gltf_file_path,
-            gltf_base_folder_path,
-            asset_mgr,
-            buffer_cache,
-            primitive.get(&Semantic::TexCoords(0)),
-            output_attributes,
-            output_attributes_stride,
-            |a, dimensions, component_type| {
-                assert_eq!(dimensions, Dimensions::Vec2);
-                if component_type == ComponentType::F32 {
-                    *bytemuck::from_bytes(a)
-                } else if component_type == ComponentType::U8 {
-                    let vec: U8Vec2 = *bytemuck::from_bytes(a);
-                    let max = u8::MAX as f32;
-                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
-                } else if component_type == ComponentType::I8 {
-                    let vec: I8Vec2 = *bytemuck::from_bytes(a);
-                    let max = i8::MAX as f32;
-                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
-                } else if component_type == ComponentType::U16 {
-                    let vec: U16Vec2 = *bytemuck::from_bytes(a);
-                    let max = u16::MAX as f32;
-                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
-                } else if component_type == ComponentType::I16 {
-                    let vec: I16Vec2 = *bytemuck::from_bytes(a);
-                    let max = i16::MAX as f32;
-                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
-                } else {
-                    panic!("Unsupported component type")
-                }
-            },
-        ).await;
+        if let Some(accessor) = primitive.get(&Semantic::TexCoords(0)) {
+            let output_attributes_uvs = &mut output_attributes[attribute_flags.offset(MeshAttributeFlags::UV)..];
+            load_accessor(
+                gltf_file_path,
+                gltf_base_folder_path,
+                asset_mgr,
+                buffer_cache,
+                accessor,
+                output_attributes_uvs,
+                output_attributes_stride,
+                |a, dimensions, component_type| {
+                    assert_eq!(dimensions, Dimensions::Vec2);
+                    if component_type == ComponentType::F32 {
+                        *bytemuck::from_bytes(a)
+                    } else if component_type == ComponentType::U8 {
+                        let vec: U8Vec2 = *bytemuck::from_bytes(a);
+                        let max = u8::MAX as f32;
+                        Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                    } else if component_type == ComponentType::I8 {
+                        let vec: I8Vec2 = *bytemuck::from_bytes(a);
+                        let max = i8::MAX as f32;
+                        Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                    } else if component_type == ComponentType::U16 {
+                        let vec: U16Vec2 = *bytemuck::from_bytes(a);
+                        let max = u16::MAX as f32;
+                        Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                    } else if component_type == ComponentType::I16 {
+                        let vec: I16Vec2 = *bytemuck::from_bytes(a);
+                        let max = i16::MAX as f32;
+                        Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                    } else {
+                        panic!("Unsupported component type")
+                    }
+                },
+            ).await;
+        }
 
-        load_accessor(
-            gltf_file_path,
-            gltf_base_folder_path,
-            asset_mgr,
-            buffer_cache,
-            primitive.get(&Semantic::Colors(0)),
-            output_attributes,
-            output_attributes_stride,
-            |a, dimensions, component_type| {
-                assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
+        if let Some(accessor) = primitive.get(&Semantic::Colors(0)) {
+            let output_attributes_colors = &mut output_attributes[attribute_flags.offset(MeshAttributeFlags::COLOR)..];
+            load_accessor(
+                gltf_file_path,
+                gltf_base_folder_path,
+                asset_mgr,
+                buffer_cache,
+                accessor,
+                output_attributes_colors,
+                output_attributes_stride,
+                |a, dimensions, component_type| {
+                    assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
 
-                if component_type != ComponentType::U8 {
-                    log::warn!("Color component type isn't u8, doing bad conversion");
-                }
+                    if component_type != ComponentType::U8 {
+                        log::warn!("Color component type isn't u8, doing bad conversion");
+                    }
 
-                if component_type == ComponentType::F32 {
-                    let f_vec: Vec4 = if dimensions == Dimensions::Vec3 {
-                        let vec3: Vec3 = *bytemuck::from_bytes(a);
-                        Vec4::new(vec3.x, vec3.y, vec3.z, 1.0)
-                    } else {
-                        *bytemuck::from_bytes(a)
-                    };
+                    if component_type == ComponentType::F32 {
+                        let f_vec: Vec4 = if dimensions == Dimensions::Vec3 {
+                            let vec3: Vec3 = *bytemuck::from_bytes(a);
+                            Vec4::new(vec3.x, vec3.y, vec3.z, 1.0)
+                        } else {
+                            *bytemuck::from_bytes(a)
+                        };
 
-                    let max_component = f_vec.x.max(f_vec.y).max(f_vec.z).max(f_vec.w);
-                    let max = u8::MAX as f32;
-                    assert!(f_vec.x >= 0.0);
-                    assert!(f_vec.y >= 0.0);
-                    assert!(f_vec.z >= 0.0);
-                    assert!(f_vec.w >= 0.0);
-                    U8Vec4::new(
-                        ((f_vec.x / max_component) * max) as u8,
-                        ((f_vec.y / max_component) * max) as u8,
-                        ((f_vec.z / max_component) * max) as u8,
-                        ((f_vec.w / max_component) * max) as u8,
-                    )
-                } else if component_type == ComponentType::U8 {
-                    let max = u8::MAX;
-                    let vec: U8Vec4 = if dimensions == Dimensions::Vec3 {
-                        let vec3: U8Vec3 = *bytemuck::from_bytes(a);
-                        U8Vec4::new(vec3.x, vec3.y, vec3.z, max)
+                        let max_component = f_vec.x.max(f_vec.y).max(f_vec.z).max(f_vec.w);
+                        let max = u8::MAX as f32;
+                        assert!(f_vec.x >= 0.0);
+                        assert!(f_vec.y >= 0.0);
+                        assert!(f_vec.z >= 0.0);
+                        assert!(f_vec.w >= 0.0);
+                        U8Vec4::new(
+                            ((f_vec.x / max_component) * max) as u8,
+                            ((f_vec.y / max_component) * max) as u8,
+                            ((f_vec.z / max_component) * max) as u8,
+                            ((f_vec.w / max_component) * max) as u8,
+                        )
+                    } else if component_type == ComponentType::U8 {
+                        let max = u8::MAX;
+                        let vec: U8Vec4 = if dimensions == Dimensions::Vec3 {
+                            let vec3: U8Vec3 = *bytemuck::from_bytes(a);
+                            U8Vec4::new(vec3.x, vec3.y, vec3.z, max)
+                        } else {
+                            *bytemuck::from_bytes(a)
+                        };
+                        U8Vec4::new(vec.x, vec.y, vec.z, vec.w)
+                    } else if component_type == ComponentType::I8 {
+                        let vec: I8Vec4 = if dimensions == Dimensions::Vec3 {
+                            let vec3: I8Vec3 = *bytemuck::from_bytes(a);
+                            I8Vec4::new(vec3.x, vec3.y, vec3.z, i8::MAX)
+                        } else {
+                            *bytemuck::from_bytes(a)
+                        };
+                        assert!(vec.x >= 0);
+                        assert!(vec.y >= 0);
+                        assert!(vec.z >= 0);
+                        assert!(vec.w >= 0);
+                        let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
+                        let i8_max_f = i8::MAX as f32;
+                        f_vec = Vec4::new(f_vec.x / i8_max_f, f_vec.y / i8_max_f, f_vec.z / i8_max_f, f_vec.w / i8_max_f);
+                        let u_max = u8::MAX as f32;
+                        U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
+                    } else if component_type == ComponentType::U16 {
+                        let vec: U16Vec4 = if dimensions == Dimensions::Vec3 {
+                            let vec3: U16Vec3 = *bytemuck::from_bytes(a);
+                            U16Vec4::new(vec3.x, vec3.y, vec3.z, u16::MAX)
+                        } else {
+                            *bytemuck::from_bytes(a)
+                        };
+                        let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
+                        let u16_max_f = i8::MAX as f32;
+                        f_vec = Vec4::new(f_vec.x / u16_max_f, f_vec.y / u16_max_f, f_vec.z / u16_max_f, f_vec.w / u16_max_f);
+                        let u_max = u8::MAX as f32;
+                        U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
+                    } else if component_type == ComponentType::I8 {
+                        let vec: I16Vec4 = if dimensions == Dimensions::Vec3 {
+                            let vec3: I16Vec3 = *bytemuck::from_bytes(a);
+                            I16Vec4::new(vec3.x, vec3.y, vec3.z, i16::MAX)
+                        } else {
+                            *bytemuck::from_bytes(a)
+                        };
+                        assert!(vec.x >= 0);
+                        assert!(vec.y >= 0);
+                        assert!(vec.z >= 0);
+                        assert!(vec.w >= 0);
+                        let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
+                        let i16_max_f = i16::MAX as f32;
+                        f_vec = Vec4::new(f_vec.x / i16_max_f, f_vec.y / i16_max_f, f_vec.z / i16_max_f, f_vec.w / i16_max_f);
+                        let u_max = u8::MAX as f32;
+                        U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
                     } else {
-                        *bytemuck::from_bytes(a)
-                    };
-                    U8Vec4::new(vec.x, vec.y, vec.z, vec.w)
-                } else if component_type == ComponentType::I8 {
-                    let vec: I8Vec4 = if dimensions == Dimensions::Vec3 {
-                        let vec3: I8Vec3 = *bytemuck::from_bytes(a);
-                        I8Vec4::new(vec3.x, vec3.y, vec3.z, i8::MAX)
-                    } else {
-                        *bytemuck::from_bytes(a)
-                    };
-                    assert!(vec.x >= 0);
-                    assert!(vec.y >= 0);
-                    assert!(vec.z >= 0);
-                    assert!(vec.w >= 0);
-                    let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
-                    let i8_max_f = i8::MAX as f32;
-                    f_vec = Vec4::new(f_vec.x / i8_max_f, f_vec.y / i8_max_f, f_vec.z / i8_max_f, f_vec.w / i8_max_f);
-                    let u_max = u8::MAX as f32;
-                    U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
-                } else if component_type == ComponentType::U16 {
-                    let vec: U16Vec4 = if dimensions == Dimensions::Vec3 {
-                        let vec3: U16Vec3 = *bytemuck::from_bytes(a);
-                        U16Vec4::new(vec3.x, vec3.y, vec3.z, u16::MAX)
-                    } else {
-                        *bytemuck::from_bytes(a)
-                    };
-                    let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
-                    let u16_max_f = i8::MAX as f32;
-                    f_vec = Vec4::new(f_vec.x / u16_max_f, f_vec.y / u16_max_f, f_vec.z / u16_max_f, f_vec.w / u16_max_f);
-                    let u_max = u8::MAX as f32;
-                    U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
-                } else if component_type == ComponentType::I8 {
-                    let vec: I16Vec4 = if dimensions == Dimensions::Vec3 {
-                        let vec3: I16Vec3 = *bytemuck::from_bytes(a);
-                        I16Vec4::new(vec3.x, vec3.y, vec3.z, i16::MAX)
-                    } else {
-                        *bytemuck::from_bytes(a)
-                    };
-                    assert!(vec.x >= 0);
-                    assert!(vec.y >= 0);
-                    assert!(vec.z >= 0);
-                    assert!(vec.w >= 0);
-                    let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
-                    let i16_max_f = i16::MAX as f32;
-                    f_vec = Vec4::new(f_vec.x / i16_max_f, f_vec.y / i16_max_f, f_vec.z / i16_max_f, f_vec.w / i16_max_f);
-                    let u_max = u8::MAX as f32;
-                    U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
-                } else {
-                    panic!("Unsupported color component type")
-                }
-            },
-        ).await;
+                        panic!("Unsupported color component type")
+                    }
+                },
+            ).await;
+        }
 
         if let Some(indices_accessor) = primitive.indices() {
             let indices_count = indices_accessor.count();
@@ -688,7 +693,7 @@ impl GltfLoader {
                 gltf_base_folder_path,
                 asset_mgr,
                 buffer_cache,
-                primitive.indices(),
+                indices_accessor,
                 primitive_indices_u8,
                 std::mem::size_of::<u32>(),
                 |a, dimensions, component_type| {
@@ -879,4 +884,16 @@ fn fixup_vec(vec: Vec3) -> Vec3 {
     let mut new_vec = vec.clone();
     new_vec.x = -new_vec.x;
     return new_vec;
+}
+
+fn semantic_to_mesh_attribute(semantic: &Semantic) -> Option<MeshAttributeFlags> {
+    match semantic {
+        Semantic::Positions => None,
+        Semantic::TexCoords(0) => Some(MeshAttributeFlags::UV),
+        Semantic::TexCoords(1) => Some(MeshAttributeFlags::UV2),
+        Semantic::Normals => Some(MeshAttributeFlags::NORMAL),
+        Semantic::Tangents => Some(MeshAttributeFlags::TANGENTS),
+        Semantic::Colors(0) => Some(MeshAttributeFlags::COLOR),
+        _ => None,
+    }
 }
