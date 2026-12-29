@@ -456,7 +456,6 @@ impl AssetIntegrator {
             std::mem::size_of_val(&mesh.vertex_positions[..]),
             std::mem::align_of::<Vec3A>(),
         );
-
         self.device
             .init_buffer(
                 &mesh.vertex_positions[..],
@@ -469,10 +468,9 @@ impl AssetIntegrator {
             std::mem::size_of_val(&mesh.vertex_attributes[..]),
             MeshAttributeFlags::all().stride(),
         );
-
         self.device
             .init_buffer(
-                &mesh.vertex_positions[..],
+                &mesh.vertex_attributes[..],
                 buffer_slice_attributes.buffer(),
                 buffer_slice_attributes.offset() as u64,
             )
