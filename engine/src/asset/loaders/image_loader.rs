@@ -97,26 +97,35 @@ impl AssetLoader for ImageLoader {
             }
             _ => {
                 log::warn!("Unsupported image format, using RGBA8UNorm");
-                let bytes = box_bytes_of(img.into_rgb8().into_raw().into_boxed_slice());
+                let bytes = box_bytes_of(img.into_rgba8().into_raw().into_boxed_slice());
                 (Format::RGBA8UNorm, bytes)
             },
         };
 
+        let texture_info = TextureInfo {
+            dimension: TextureDimension::Dim2D,
+            format,
+            width,
+            height,
+            depth: 1,
+            mip_levels: 1,
+            array_length: 1,
+            samples: SampleCount::Samples1,
+            usage: TextureUsage::SAMPLED | TextureUsage::INITIAL_COPY,
+            supports_srgb: false,
+        };
+
+        let expected_data_len = ((width + format.block_size().x - 1) / format.block_size().x) * ((height + format.block_size().y - 1) / format.block_size().y) * format.element_size();
+        if data.len() < expected_data_len as usize {
+            log::error!("Failed to load texture: {:?}. Expected at least: {} bytes. Got {:?}", &path, expected_data_len, data.len());
+            log::error!("Texture info: {:?}", &texture_info);
+            return Err(());
+        }
+
         manager.add_asset_data_with_progress(
             &path,
             AssetData::Texture(TextureData {
-                info: TextureInfo {
-                    dimension: TextureDimension::Dim2D,
-                    format,
-                    width,
-                    height,
-                    depth: 1,
-                    mip_levels: 1,
-                    array_length: 1,
-                    samples: SampleCount::Samples1,
-                    usage: TextureUsage::SAMPLED | TextureUsage::INITIAL_COPY,
-                    supports_srgb: false,
-                },
+                info: texture_info,
                 data: smallvec![data],
             }),
             Some(progress),
