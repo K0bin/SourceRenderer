@@ -1,8 +1,7 @@
+use std::any::TypeId;
 use std::sync::Arc;
-use atomic_refcell::AtomicRefCell;
 use bevy_math::{IVec2, IVec4, U8Vec4, UVec2, UVec4, Vec3A};
 use bitflags::bitflags;
-use num_enum::{IntoPrimitive, TryFromPrimitive};
 use super::*;
 use crate::Mutex;
 use crate::asset::{
@@ -14,7 +13,7 @@ use crate::graphics::*;
 use log::trace;
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu::{TexturePlane, TextureSwizzle};
-use sourcerenderer_core::{Vec2, Vec4};
+use sourcerenderer_core::{Vec2, Vec3, Vec4};
 
 struct DelayedAsset {
     fence: QueueFenceValue,
@@ -24,77 +23,103 @@ struct DelayedAsset {
 bitflags! {
   #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
   pub struct MeshAttributeFlags : u16 {
-    const NORMAL    = 0b1;
-    const UV        = 0b10;
-    const COLOR     = 0b100;
-    const OTHER1F32 = 0b1000;
-    const OTHER2F32 = 0b10000;
-    const OTHER4F32 = 0b100000;
-    const OTHER1U32 = 0b1000000;
-    const OTHER2U32 = 0b10000000;
-    const OTHER4U32 = 0b100000000;
-    const OTHER1I32 = 0b1000000000;
-    const OTHER2I32 = 0b10000000000;
-    const OTHER4I32 = 0b100000000000;
+    const NORMAL      = 0b1;
+    const UV          = 0b10;
+    const COLOR       = 0b100;
+    const TANGENTS    = 0b1000;
+    const LIGHTMAP_UV = 0b10000;  // Lightmap
+    const UV2         = 0b100000; // Material blending => Vec3 (z is blending factor)
+    const OTHER1F32   = 0b1000000;
+    const OTHER2F32   = 0b10000000;
+    const OTHER4F32   = 0b100000000;
+    const OTHER1U32   = 0b1000000000;
+    const OTHER2U32   = 0b10000000000;
+    const OTHER4U32   = 0b100000000000;
+    const OTHER1I32   = 0b1000000000000;
+    const OTHER2I32   = 0b10000000000000;
+    const OTHER4I32   = 0b100000000000000;
   }
 }
 
+// TODO: Pack normals, pick better formats, etc
+
+fn std430_align<T : 'static>() -> usize {
+    if TypeId::of::<T>() == TypeId::of::<Vec3>() {
+        return std::mem::size_of::<Vec3A>().max(std::mem::align_of::<Vec3A>())
+    }
+
+    // Make sure vec2 gets aligned to 8
+    std::mem::size_of::<T>().max(std::mem::align_of::<T>())
+}
+
 impl MeshAttributeFlags {
-    pub const fn stride(self) -> usize {
+    pub fn stride(self) -> usize {
         let mut stride = 0usize;
         if self.contains(MeshAttributeFlags::NORMAL) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<Vec3A>());
-            stride += std::mem::size_of::<Vec3A>();
+            stride = align_up(stride, std430_align::<Vec3>());
+            stride += std::mem::size_of::<Vec3>();
         }
         if self.contains(MeshAttributeFlags::UV) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<Vec2>());
+            stride = align_up(stride, std430_align::<Vec2>());
             stride += std::mem::size_of::<Vec2>();
         }
+        if self.contains(MeshAttributeFlags::TANGENTS) {
+            stride = align_up(stride, std430_align::<Vec2>());
+            stride += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::LIGHTMAP_UV) {
+            stride = align_up(stride, std430_align::<Vec2>());
+            stride += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::UV2) {
+            stride = align_up(stride, std430_align::<Vec3>());
+            stride += std::mem::size_of::<Vec3>();
+        }
         if self.contains(MeshAttributeFlags::COLOR) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<U8Vec4>());
+            stride = align_up(stride, std430_align::<U8Vec4>());
             stride += std::mem::size_of::<U8Vec4>();
         }
 
         if self.contains(MeshAttributeFlags::OTHER4F32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<Vec4>());
+            stride = align_up(stride, std430_align::<Vec4>());
             stride += std::mem::size_of::<Vec4>();
         }
         if self.contains(MeshAttributeFlags::OTHER4U32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<UVec4>());
+            stride = align_up(stride, std430_align::<UVec4>());
             stride += std::mem::size_of::<UVec4>();
         }
         if self.contains(MeshAttributeFlags::OTHER4I32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<IVec4>());
+            stride = align_up(stride, std430_align::<IVec4>());
             stride += std::mem::size_of::<UVec4>();
         }
 
         if self.contains(MeshAttributeFlags::OTHER2F32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<Vec2>());
+            stride = align_up(stride, std430_align::<Vec2>());
             stride += std::mem::size_of::<Vec2>();
         }
         if self.contains(MeshAttributeFlags::OTHER2U32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<UVec2>());
+            stride = align_up(stride, std430_align::<UVec2>());
             stride += std::mem::size_of::<UVec2>();
         }
         if self.contains(MeshAttributeFlags::OTHER2I32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<IVec2>());
+            stride = align_up(stride, std430_align::<IVec2>());
             stride += std::mem::size_of::<IVec2>();
         }
 
         if self.contains(MeshAttributeFlags::OTHER1F32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<f32>());
+            stride = align_up(stride, std430_align::<f32>());
             stride += std::mem::size_of::<f32>();
         }
         if self.contains(MeshAttributeFlags::OTHER1U32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<u32>());
+            stride = align_up(stride, std430_align::<u32>());
             stride += std::mem::size_of::<u32>();
         }
         if self.contains(MeshAttributeFlags::OTHER1I32) {
-            stride = align_up_non_pot(stride, std::mem::align_of::<i32>());
+            stride = align_up(stride, std430_align::<i32>());
             stride += std::mem::size_of::<i32>();
         }
 
-        align_up_non_pot(stride, std::mem::align_of::<Vec4>())
+        align_up(stride, std430_align::<Vec4>())
     }
 
     pub fn offset(self, attribute: MeshAttributeFlags) -> usize {
@@ -103,21 +128,42 @@ impl MeshAttributeFlags {
 
         let mut offset = 0usize;
         if self.contains(MeshAttributeFlags::NORMAL) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<Vec3A>());
+            offset = align_up(offset, std430_align::<Vec3>());
             if attribute == MeshAttributeFlags::NORMAL {
                 return offset;
             }
-            offset += std::mem::size_of::<Vec3A>();
+            offset += std::mem::size_of::<Vec3>();
         }
         if self.contains(MeshAttributeFlags::UV) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<Vec2>());
+            offset = align_up(offset, std430_align::<Vec2>());
             if attribute == MeshAttributeFlags::UV {
                 return offset;
             }
             offset += std::mem::size_of::<Vec2>();
         }
+        if self.contains(MeshAttributeFlags::TANGENTS) {
+            offset = align_up(offset, std430_align::<Vec2>());
+            if attribute == MeshAttributeFlags::TANGENTS {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::LIGHTMAP_UV) {
+            offset = align_up(offset, std430_align::<Vec2>());
+            if attribute == MeshAttributeFlags::LIGHTMAP_UV {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::UV2) {
+            offset = align_up(offset, std430_align::<Vec3>());
+            if attribute == MeshAttributeFlags::UV2 {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec3>();
+        }
         if self.contains(MeshAttributeFlags::COLOR) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<U8Vec4>());
+            offset = align_up(offset, std430_align::<U8Vec4>());
             if attribute == MeshAttributeFlags::COLOR {
                 return offset;
             }
@@ -125,21 +171,21 @@ impl MeshAttributeFlags {
         }
 
         if self.contains(MeshAttributeFlags::OTHER4F32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<Vec4>());
+            offset = align_up(offset, std430_align::<Vec4>());
             if attribute == MeshAttributeFlags::OTHER4F32 {
                 return offset;
             }
             offset += std::mem::size_of::<Vec4>();
         }
         if self.contains(MeshAttributeFlags::OTHER4U32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<UVec4>());
+            offset = align_up(offset, std430_align::<UVec4>());
             if attribute == MeshAttributeFlags::OTHER4U32 {
                 return offset;
             }
             offset += std::mem::size_of::<UVec4>();
         }
         if self.contains(MeshAttributeFlags::OTHER4I32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<IVec4>());
+            offset = align_up(offset, std430_align::<IVec4>());
             if attribute == MeshAttributeFlags::OTHER4I32 {
                 return offset;
             }
@@ -147,21 +193,21 @@ impl MeshAttributeFlags {
         }
 
         if self.contains(MeshAttributeFlags::OTHER2F32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<Vec2>());
+            offset = align_up(offset, std430_align::<Vec2>());
             if attribute == MeshAttributeFlags::OTHER2F32 {
                 return offset;
             }
             offset += std::mem::size_of::<Vec2>();
         }
         if self.contains(MeshAttributeFlags::OTHER2U32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<UVec2>());
+            offset = align_up(offset, std430_align::<UVec2>());
             if attribute == MeshAttributeFlags::OTHER2U32 {
                 return offset;
             }
             offset += std::mem::size_of::<UVec2>();
         }
         if self.contains(MeshAttributeFlags::OTHER2I32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<IVec2>());
+            offset = align_up(offset, std430_align::<IVec2>());
             if attribute == MeshAttributeFlags::OTHER2I32 {
                 return offset;
             }
@@ -169,21 +215,21 @@ impl MeshAttributeFlags {
         }
 
         if self.contains(MeshAttributeFlags::OTHER1F32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<f32>());
+            offset = align_up(offset, std430_align::<f32>());
             if attribute == MeshAttributeFlags::OTHER1F32 {
                 return offset;
             }
             offset += std::mem::size_of::<f32>();
         }
         if self.contains(MeshAttributeFlags::OTHER1U32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<u32>());
+            offset = align_up(offset, std430_align::<u32>());
             if attribute == MeshAttributeFlags::OTHER1U32 {
                 return offset;
             }
             offset += std::mem::size_of::<u32>();
         }
         if self.contains(MeshAttributeFlags::OTHER1I32) {
-            offset = align_up_non_pot(offset, std::mem::align_of::<i32>());
+            offset = align_up(offset, std430_align::<i32>());
             if attribute == MeshAttributeFlags::OTHER1I32 {
                 return offset;
             }
@@ -195,43 +241,52 @@ impl MeshAttributeFlags {
     pub fn alignment(self) -> usize {
         let mut alignment = 0usize;
         if self.contains(MeshAttributeFlags::NORMAL) {
-            alignment = alignment.max(std::mem::align_of::<Vec3A>());
+            alignment = alignment.max(std430_align::<Vec3>());
         }
         if self.contains(MeshAttributeFlags::UV) {
-            alignment = alignment.max(std::mem::align_of::<Vec2>());
+            alignment = alignment.max(std430_align::<Vec2>());
         }
         if self.contains(MeshAttributeFlags::COLOR) {
-            alignment = alignment.max(std::mem::align_of::<U8Vec4>());
+            alignment = alignment.max(std430_align::<U8Vec4>());
+        }
+        if self.contains(MeshAttributeFlags::TANGENTS) {
+            alignment = alignment.max(std430_align::<Vec2>());
+        }
+        if self.contains(MeshAttributeFlags::LIGHTMAP_UV) {
+            alignment = alignment.max(std430_align::<Vec2>());
+        }
+        if self.contains(MeshAttributeFlags::UV2) {
+            alignment = alignment.max(std430_align::<Vec3>());
         }
 
         if self.contains(MeshAttributeFlags::OTHER4F32) {
-            alignment = alignment.max(std::mem::align_of::<Vec4>());
+            alignment = alignment.max(std430_align::<Vec4>());
         }
         if self.contains(MeshAttributeFlags::OTHER4U32) {
-            alignment = alignment.max(std::mem::align_of::<UVec4>());
+            alignment = alignment.max(std430_align::<UVec4>());
         }
         if self.contains(MeshAttributeFlags::OTHER4I32) {
-            alignment = alignment.max(std::mem::align_of::<IVec4>());
+            alignment = alignment.max(std430_align::<IVec4>());
         }
 
         if self.contains(MeshAttributeFlags::OTHER2F32) {
-            alignment = alignment.max(std::mem::align_of::<Vec2>());
+            alignment = alignment.max(std430_align::<Vec2>());
         }
         if self.contains(MeshAttributeFlags::OTHER2U32) {
-            alignment = alignment.max(std::mem::align_of::<UVec2>());
+            alignment = alignment.max(std430_align::<UVec2>());
         }
         if self.contains(MeshAttributeFlags::OTHER2I32) {
-            alignment = alignment.max(std::mem::align_of::<IVec2>());
+            alignment = alignment.max(std430_align::<IVec2>());
         }
 
         if self.contains(MeshAttributeFlags::OTHER1F32) {
-            alignment = alignment.max(std::mem::align_of::<f32>());
+            alignment = alignment.max(std430_align::<f32>());
         }
         if self.contains(MeshAttributeFlags::OTHER1U32) {
-            alignment = alignment.max(std::mem::align_of::<u32>());
+            alignment = alignment.max(std430_align::<u32>());
         }
         if self.contains(MeshAttributeFlags::OTHER1I32) {
-            alignment = alignment.max(std::mem::align_of::<i32>());
+            alignment = alignment.max(std430_align::<i32>());
         }
 
         alignment
