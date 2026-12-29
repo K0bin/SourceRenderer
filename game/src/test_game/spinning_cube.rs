@@ -52,6 +52,12 @@ impl Plugin for SpinningCubePlugin {
                 20, 21, 22, 22, 23, 20, // right
             ];
 
+            let mesh_attributes = MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV;
+            assert_eq!(std::mem::offset_of!(SpinningCubeVertex, normal), mesh_attributes.offset(MeshAttributeFlags::NORMAL));
+            assert_eq!(std::mem::offset_of!(SpinningCubeVertex, tex_coord), mesh_attributes.offset(MeshAttributeFlags::UV));
+            // Color isn't used right now to keep it compatible with my test GLTF. Doesn't impact the stride due to alignment.
+            assert_eq!(std::mem::size_of::<SpinningCubeVertex>(), mesh_attributes.stride());
+
             let attributes = [
                 // FRONT
                 SpinningCubeVertex {
@@ -251,7 +257,7 @@ impl Plugin for SpinningCubePlugin {
                 positions_data,
                 attributes_data,
                 attributes.len() as u32,
-                MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR,
+                mesh_attributes,
                 index_data,
                 vec![MeshRange {
                     start: 0,

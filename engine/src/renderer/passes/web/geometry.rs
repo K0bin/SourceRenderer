@@ -58,6 +58,7 @@ impl GeometryPass {
             false,
         );
 
+        let pipeline_mesh_attributes = MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV;
         let vs_path = crate::renderer::shader_path!("web_geometry.web.vert");
         let fs_path = crate::renderer::shader_path!("web_geometry.web.frag");
         let pipeline_info: GraphicsPipelineInfo = GraphicsPipelineInfo {
@@ -71,7 +72,7 @@ impl GeometryPass {
                     input_rate: InputRate::PerVertex,
                 }, InputAssemblerElement {
                     binding: 1,
-                    stride: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).stride(),
+                    stride: pipeline_mesh_attributes.stride(),
                     input_rate: InputRate::PerVertex,
                 }],
                 shader_inputs: &[
@@ -88,7 +89,7 @@ impl GeometryPass {
                         location_vk_mtl: 1,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
-                        offset: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).offset(MeshAttributeFlags::NORMAL),
+                        offset: pipeline_mesh_attributes.offset(MeshAttributeFlags::NORMAL),
                         format: Format::RGB32Float,
                     },
                     ShaderInputElement {
@@ -96,16 +97,8 @@ impl GeometryPass {
                         location_vk_mtl: 2,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
-                        offset: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).offset(MeshAttributeFlags::UV),
+                        offset: pipeline_mesh_attributes.offset(MeshAttributeFlags::UV),
                         format: Format::RG32Float,
-                    },
-                    ShaderInputElement {
-                        input_assembler_binding: 1,
-                        location_vk_mtl: 3,
-                        semantic_name_d3d: String::from(""),
-                        semantic_index_d3d: 0,
-                        offset: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).offset(MeshAttributeFlags::COLOR),
-                        format: Format::RGBA8UNorm,
                     },
                 ],
             },
@@ -239,7 +232,7 @@ impl GeometryPass {
                 continue;
             }
             let mesh = mesh.unwrap();
-            debug_assert_eq!(mesh.attribute_flags, MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR);
+            debug_assert_eq!(mesh.attribute_flags, MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV);
             let material_handle = model.material_handles()[part.part_index];
             let material = assets.get_material(material_handle);
             match material {
