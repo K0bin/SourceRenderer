@@ -2,16 +2,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::graphics::*;
-use crate::renderer::Vertex;
-use crate::renderer::asset::{
-    ComputePipelineHandle, GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage,
-    RendererAssets, RendererAssetsReadOnly,
-};
+use crate::renderer::asset::{ComputePipelineHandle, GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly};
 use crate::renderer::light::RendererDirectionalLight;
 use crate::renderer::passes::modern::gpu_scene::{DRAW_CAPACITY, DRAWABLE_CAPACITY, PART_CAPACITY};
 use crate::renderer::render_path::{RenderPassParameters, SceneInfo};
 use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResources};
-use bevy_math::Vec4Swizzles as _;
+use bevy_math::{Vec3A, Vec4Swizzles as _};
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu::{TexturePlane, TextureSwizzle};
 use sourcerenderer_core::{Matrix4, Vec2, Vec2I, Vec2UI, Vec3, Vec4};
@@ -109,7 +105,7 @@ impl ShadowMapPass {
                 input_assembler: &[InputAssemblerElement {
                     binding: 0,
                     input_rate: InputRate::PerVertex,
-                    stride: std::mem::size_of::<Vertex>(),
+                    stride: std::mem::size_of::<Vec3A>(),
                 }],
             },
             rasterizer: RasterizerInfo {
@@ -351,7 +347,7 @@ impl ShadowMapPass {
                 extent: Vec2UI::new(dsv_info.width, dsv_info.height),
             }]);
 
-            cmd_buffer.set_vertex_buffer(0, pass_params.scene.vertex_buffer, 0);
+            cmd_buffer.set_vertex_buffer(0, pass_params.scene.vertex_positions_buffer, 0);
             cmd_buffer.set_index_buffer(pass_params.scene.index_buffer, 0, IndexFormat::U32);
 
             cmd_buffer.set_push_constant_data(&[cascade.view_proj]);

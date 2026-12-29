@@ -42,6 +42,7 @@ parking_lot = "0.13"
 bytemuck = { version = "1.25", features = ["extern_crate_std"] }
 itertools = "0.15"
 target-tuple = "1.0.2"
+num_enum = "0.7.6"
 
 bevy_app = "0.20"
 bevy_math = "0.20"

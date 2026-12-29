@@ -1,13 +1,11 @@
 use std::sync::Arc;
-
+use bevy_math::Vec3A;
 use sourcerenderer_core::{Matrix4, Vec2, Vec2I, Vec2UI};
 
 use crate::graphics::*;
-use crate::renderer::asset::{
-    GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage, RendererAssets,
-    RendererAssetsReadOnly, RendererMaterial,
-};
+use crate::renderer::asset::{GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly, RendererMaterial};
 use crate::renderer::drawable::View;
+use crate::renderer::MeshAttributeFlags;
 use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResources};
 use crate::renderer::renderer_scene::RendererScene;
 
@@ -60,6 +58,7 @@ impl GeometryPass {
             false,
         );
 
+        let pipeline_mesh_attributes = MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV;
         let vs_path = crate::renderer::shader_path!("web_geometry.web.vert");
         let fs_path = crate::renderer::shader_path!("web_geometry.web.frag");
         let pipeline_info: GraphicsPipelineInfo = GraphicsPipelineInfo {
@@ -69,12 +68,16 @@ impl GeometryPass {
             vertex_layout: VertexLayoutInfo {
                 input_assembler: &[InputAssemblerElement {
                     binding: 0,
-                    stride: std::mem::size_of::<crate::asset::Vertex>(),
+                    stride: std::mem::size_of::<Vec3A>(),
+                    input_rate: InputRate::PerVertex,
+                }, InputAssemblerElement {
+                    binding: 1,
+                    stride: pipeline_mesh_attributes.stride(),
                     input_rate: InputRate::PerVertex,
                 }],
                 shader_inputs: &[
                     ShaderInputElement {
-                        input_assembler_binding: 0,
+                        input_assembler_binding: 0, // Position
                         location_vk_mtl: 0,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
@@ -82,28 +85,20 @@ impl GeometryPass {
                         format: Format::RGB32Float,
                     },
                     ShaderInputElement {
-                        input_assembler_binding: 0,
+                        input_assembler_binding: 1, // Normal
                         location_vk_mtl: 1,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
-                        offset: 12,
-                        format: Format::RG32Float,
-                    },
-                    ShaderInputElement {
-                        input_assembler_binding: 0,
-                        location_vk_mtl: 2,
-                        semantic_name_d3d: String::from(""),
-                        semantic_index_d3d: 0,
-                        offset: 20,
+                        offset: pipeline_mesh_attributes.offset(MeshAttributeFlags::NORMAL),
                         format: Format::RGB32Float,
                     },
                     ShaderInputElement {
-                        input_assembler_binding: 0,
-                        location_vk_mtl: 3,
+                        input_assembler_binding: 1, // UV
+                        location_vk_mtl: 2,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
-                        offset: 32,
-                        format: Format::R32UInt,
+                        offset: pipeline_mesh_attributes.offset(MeshAttributeFlags::UV),
+                        format: Format::RG32Float,
                     },
                 ],
             },
@@ -237,6 +232,7 @@ impl GeometryPass {
                 continue;
             }
             let mesh = mesh.unwrap();
+            debug_assert_eq!(mesh.attribute_flags, MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV);
             let material_handle = model.material_handles()[part.part_index];
             let material = assets.get_material(material_handle);
             match material {
@@ -265,8 +261,13 @@ impl GeometryPass {
 
             cmd_buffer.set_vertex_buffer(
                 0,
-                BufferRef::Regular(mesh.vertices.buffer()),
-                mesh.vertices.offset() as u64,
+                BufferRef::Regular(mesh.vertex_positions.buffer()),
+                mesh.vertex_positions.offset() as u64,
+            );
+            cmd_buffer.set_vertex_buffer(
+                1,
+                BufferRef::Regular(mesh.vertex_attributes.buffer()),
+                mesh.vertex_attributes.offset() as u64,
             );
             if let Some(indices) = mesh.indices.as_ref() {
                 cmd_buffer.set_index_buffer(

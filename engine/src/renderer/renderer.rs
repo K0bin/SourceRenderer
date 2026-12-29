@@ -240,7 +240,8 @@ impl Renderer {
         let scene_info = SceneInfo {
             scene: &self.scene,
             active_view_index: 0,
-            vertex_buffer: BufferRef::Regular(self.assets.vertex_buffer()),
+            vertex_positions_buffer: BufferRef::Regular(self.assets.vertex_positions_buffers()),
+            vertex_attributes_buffer: BufferRef::Regular(self.assets.vertex_attribute_buffers()),
             index_buffer: BufferRef::Regular(self.assets.index_buffer()),
             lightmap: None,
         };

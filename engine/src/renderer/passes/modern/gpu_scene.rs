@@ -40,7 +40,8 @@ struct GPUMeshPart {
     material_index: u32,
     mesh_first_index: u32,
     mesh_index_count: u32,
-    mesh_vertex_offset: u32,
+    mesh_positions_offset: u32,
+    mesh_attributes_offset: u32,
 }
 
 #[repr(C)]
@@ -226,19 +227,15 @@ pub fn upload(
                         .indices
                         .as_ref()
                         .expect("Non indexed drawing is not supported");
-                    let vertices = &mesh.vertices;
+                    let attributes = &mesh.vertex_attributes;
                     assert_eq!(indices.offset() % (std::mem::size_of::<u32>() as u32), 0);
-                    assert_eq!(
-                        vertices.offset() % (std::mem::size_of::<crate::asset::Vertex>() as u32),
-                        0
-                    );
                     let gpu_part = GPUMeshPart {
-                        material_index: material_index,
+                        material_index,
                         mesh_first_index: part.start
                             + indices.offset() / std::mem::size_of::<u32>() as u32,
                         mesh_index_count: part.count,
-                        mesh_vertex_offset: vertices.offset()
-                            / (std::mem::size_of::<crate::renderer::Vertex>() as u32), // TODO: hardcoded vertex size
+                        mesh_positions_offset: mesh.vertex_positions.offset(),
+                        mesh_attributes_offset: mesh.vertex_attributes.offset(),
                     };
                     parts.push(gpu_part);
                 }

@@ -14,7 +14,8 @@ use sourcerenderer_core::gpu::GPUMaybeSend;
 pub struct SceneInfo<'a> {
     pub scene: &'a RendererScene,
     pub active_view_index: usize,
-    pub vertex_buffer: BufferRef<'a>,
+    pub vertex_positions_buffer: BufferRef<'a>,
+    pub vertex_attributes_buffer: BufferRef<'a>,
     pub index_buffer: BufferRef<'a>,
     pub lightmap: Option<&'a RendererTexture>,
 }

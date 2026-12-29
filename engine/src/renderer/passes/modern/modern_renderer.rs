@@ -198,13 +198,20 @@ impl ModernRenderer {
         cmd_buf.bind_storage_buffer(
             BindingFrequency::Frame,
             11,
-            scene.vertex_buffer,
+            scene.vertex_positions_buffer,
             0,
             WHOLE_BUFFER,
         );
         cmd_buf.bind_storage_buffer(
             BindingFrequency::Frame,
             12,
+            scene.vertex_attributes_buffer,
+            0,
+            WHOLE_BUFFER,
+        );
+        cmd_buf.bind_storage_buffer(
+            BindingFrequency::Frame,
+            13,
             scene.index_buffer,
             0,
             WHOLE_BUFFER,

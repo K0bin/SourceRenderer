@@ -60,7 +60,7 @@ vec3 randomBlueNoise(uint iteration);
 bool traceRay(vec3 rayOrigin, vec3 rayDirection, uint iteration, out RayHitResult result);
 void rayHit(uint drawableIndex, uint partIndex, uint primitiveIndex, vec3 viewDir, vec2 barycentricsYZ, mat4x3 transform, uint iteration, out RayHitResult result);
 void rayMiss(vec3 rayDirection, uint iteration, out RayHitResult result);
-bool getHistoryColor(GPUDrawable drawable, Vertex vertex, vec3 transformedPosition, out vec4 oldColor);
+bool getHistoryColor(GPUDrawable drawable, vec3 vertexPosition, vec3 transformedPosition, out vec4 oldColor);
 mat3 getNormalSpace(in vec3 normal);
 
 void main() {
@@ -171,7 +171,7 @@ void rayHit(uint drawableIndex, uint partIndex, uint primitiveIndex, vec3 viewDi
     result.oldColor = vec4(0.0);
     if (iteration == 0) {
         // Reproject the point we hit with the camera ray to get the past frame color
-        getHistoryColor(drawable, vertex, transformedPosition, result.oldColor);
+        getHistoryColor(drawable, vertex.position, transformedPosition, result.oldColor);
     }
 
     GPUMaterial material = GPU_SCENE_MATERIALS_NAME[part.materialIndex];
@@ -315,8 +315,8 @@ void rayMiss(vec3 rayDirection, uint iteration, out RayHitResult result) {
     }
 }
 
-bool getHistoryColor(GPUDrawable drawable, Vertex vertex, vec3 transformedPosition, out vec4 oldColor) {
-    vec4 lastFramePosition = drawable.oldTransform * vec4(vertex.position, 1.0);
+bool getHistoryColor(GPUDrawable drawable, vec3 vertexPosition, vec3 transformedPosition, out vec4 oldColor) {
+    vec4 lastFramePosition = drawable.oldTransform * vec4(vertexPosition, 1.0);
     vec4 lastFramePositionClipspace = oldCamera.viewProj * lastFramePosition;
     vec4 lastFramePositionNDC = lastFramePositionClipspace;
     lastFramePositionNDC.xyz /= lastFramePositionNDC.w;

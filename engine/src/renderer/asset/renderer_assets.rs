@@ -212,7 +212,8 @@ impl RendererAssets {
             asset_manager: &self.asset_manager,
             maps: self.assets.read(),
             placeholders: &self.placeholders,
-            vertex_buffer: self.integrator.vertex_buffer(),
+            vertex_positions_buffer: self.integrator.vertex_positions_buffer(),
+            vertex_attributes_buffer: self.integrator.vertex_attributes_buffer(),
             index_buffer: self.integrator.index_buffer(),
         }
     }
@@ -231,8 +232,13 @@ impl RendererAssets {
     }
 
     #[inline(always)]
-    pub(crate) fn vertex_buffer(&self) -> &Arc<BufferSlice> {
-        self.integrator.vertex_buffer()
+    pub fn vertex_positions_buffers(&self) -> &Arc<BufferSlice> {
+        self.integrator.vertex_positions_buffer()
+    }
+
+    #[inline(always)]
+    pub fn vertex_attribute_buffers(&self) -> &Arc<BufferSlice> {
+        self.integrator.vertex_attributes_buffer()
     }
 
     #[inline(always)]
@@ -332,7 +338,8 @@ pub struct RendererAssetsReadOnly<'a> {
     asset_manager: &'a Arc<AssetManager>,
     maps: RwLockReadGuard<'a, RendererAssetMaps>,
     placeholders: &'a AssetPlaceholders,
-    vertex_buffer: &'a Arc<BufferSlice>,
+    vertex_positions_buffer: &'a Arc<BufferSlice>,
+    vertex_attributes_buffer: &'a Arc<BufferSlice>,
     index_buffer: &'a Arc<BufferSlice>,
 }
 
@@ -523,8 +530,13 @@ impl RendererAssetsReadOnly<'_> {
     }
 
     #[inline(always)]
-    pub fn vertex_buffer(&self) -> &Arc<BufferSlice> {
-        self.vertex_buffer
+    pub fn vertex_positions_buffers(&self) -> &Arc<BufferSlice> {
+        &self.vertex_positions_buffer
+    }
+
+    #[inline(always)]
+    pub fn vertex_attribute_buffers(&self) -> &Arc<BufferSlice> {
+        &self.vertex_attributes_buffer
     }
 
     #[inline(always)]

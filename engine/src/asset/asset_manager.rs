@@ -22,6 +22,7 @@ use super::{
 use crate::graphics::TextureInfo;
 use crate::math::BoundingBox;
 use crate::{AsyncCounter, Mutex};
+use crate::renderer::asset::MeshAttributeFlags;
 
 pub struct AssetLoadRequest {
     pub path: String,
@@ -293,20 +294,20 @@ impl AssetManager {
     pub fn add_mesh_data(
         self: &Arc<Self>,
         path: &str,
-        vertex_buffer_data: BoxBytes,
+        vertex_positions_buffer_data: BoxBytes,
+        vertex_attributes_buffer_data: BoxBytes,
         vertex_count: u32,
+        mesh_flags: MeshAttributeFlags,
         index_buffer_data: BoxBytes,
         parts: Box<[MeshRange]>,
         bounding_box: Option<BoundingBox>,
     ) -> MeshHandle {
         assert_ne!(vertex_count, 0);
         let mesh = MeshData {
-            vertices: vertex_buffer_data,
-            indices: if !index_buffer_data.is_empty() {
-                Some(index_buffer_data)
-            } else {
-                None
-            },
+            vertex_positions: vertex_positions_buffer_data,
+            vertex_attributes: vertex_attributes_buffer_data,
+            indices: index_buffer_data,
+            attribute_flags: mesh_flags,
             parts,
             bounding_box,
             vertex_count,

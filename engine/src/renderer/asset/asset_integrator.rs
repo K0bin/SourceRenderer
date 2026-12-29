@@ -1,4 +1,8 @@
 use std::sync::Arc;
+use atomic_refcell::AtomicRefCell;
+use bevy_math::{IVec2, IVec4, U8Vec4, UVec2, UVec4, Vec3A};
+use bitflags::bitflags;
+use num_enum::{IntoPrimitive, TryFromPrimitive};
 use super::*;
 use crate::Mutex;
 use crate::asset::{
@@ -10,46 +14,264 @@ use crate::graphics::*;
 use log::trace;
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu::{TexturePlane, TextureSwizzle};
+use sourcerenderer_core::{Vec2, Vec4};
 
 struct DelayedAsset {
     fence: QueueFenceValue,
     asset: RendererAssetWithHandle,
 }
 
+bitflags! {
+  #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+  pub struct MeshAttributeFlags : u16 {
+    const NORMAL    = 0b1;
+    const UV        = 0b10;
+    const COLOR     = 0b100;
+    const OTHER1F32 = 0b1000;
+    const OTHER2F32 = 0b10000;
+    const OTHER4F32 = 0b100000;
+    const OTHER1U32 = 0b1000000;
+    const OTHER2U32 = 0b10000000;
+    const OTHER4U32 = 0b100000000;
+    const OTHER1I32 = 0b1000000000;
+    const OTHER2I32 = 0b10000000000;
+    const OTHER4I32 = 0b100000000000;
+  }
+}
+
+impl MeshAttributeFlags {
+    pub const fn stride(self) -> usize {
+        let mut stride = 0usize;
+        if self.contains(MeshAttributeFlags::NORMAL) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<Vec3A>());
+            stride += std::mem::size_of::<Vec3A>();
+        }
+        if self.contains(MeshAttributeFlags::UV) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<Vec2>());
+            stride += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::COLOR) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<U8Vec4>());
+            stride += std::mem::size_of::<U8Vec4>();
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER4F32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<Vec4>());
+            stride += std::mem::size_of::<Vec4>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER4U32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<UVec4>());
+            stride += std::mem::size_of::<UVec4>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER4I32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<IVec4>());
+            stride += std::mem::size_of::<UVec4>();
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER2F32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<Vec2>());
+            stride += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER2U32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<UVec2>());
+            stride += std::mem::size_of::<UVec2>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER2I32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<IVec2>());
+            stride += std::mem::size_of::<IVec2>();
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER1F32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<f32>());
+            stride += std::mem::size_of::<f32>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER1U32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<u32>());
+            stride += std::mem::size_of::<u32>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER1I32) {
+            stride = align_up_non_pot(stride, std::mem::align_of::<i32>());
+            stride += std::mem::size_of::<i32>();
+        }
+
+        align_up_non_pot(stride, std::mem::align_of::<Vec4>())
+    }
+
+    pub fn offset(self, attribute: MeshAttributeFlags) -> usize {
+        assert!(self.contains(attribute));
+        assert_eq!(attribute.bits().count_ones(), 1);
+
+        let mut offset = 0usize;
+        if self.contains(MeshAttributeFlags::NORMAL) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<Vec3A>());
+            if attribute == MeshAttributeFlags::NORMAL {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec3A>();
+        }
+        if self.contains(MeshAttributeFlags::UV) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<Vec2>());
+            if attribute == MeshAttributeFlags::UV {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::COLOR) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<U8Vec4>());
+            if attribute == MeshAttributeFlags::COLOR {
+                return offset;
+            }
+            offset += std::mem::size_of::<U8Vec4>();
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER4F32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<Vec4>());
+            if attribute == MeshAttributeFlags::OTHER4F32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec4>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER4U32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<UVec4>());
+            if attribute == MeshAttributeFlags::OTHER4U32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<UVec4>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER4I32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<IVec4>());
+            if attribute == MeshAttributeFlags::OTHER4I32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<IVec4>();
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER2F32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<Vec2>());
+            if attribute == MeshAttributeFlags::OTHER2F32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec2>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER2U32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<UVec2>());
+            if attribute == MeshAttributeFlags::OTHER2U32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<UVec2>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER2I32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<IVec2>());
+            if attribute == MeshAttributeFlags::OTHER2I32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<Vec2>();
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER1F32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<f32>());
+            if attribute == MeshAttributeFlags::OTHER1F32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<f32>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER1U32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<u32>());
+            if attribute == MeshAttributeFlags::OTHER1U32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<u32>();
+        }
+        if self.contains(MeshAttributeFlags::OTHER1I32) {
+            offset = align_up_non_pot(offset, std::mem::align_of::<i32>());
+            if attribute == MeshAttributeFlags::OTHER1I32 {
+                return offset;
+            }
+            offset += std::mem::size_of::<i32>();
+        }
+
+        offset
+    }
+    pub fn alignment(self) -> usize {
+        let mut alignment = 0usize;
+        if self.contains(MeshAttributeFlags::NORMAL) {
+            alignment = alignment.max(std::mem::align_of::<Vec3A>());
+        }
+        if self.contains(MeshAttributeFlags::UV) {
+            alignment = alignment.max(std::mem::align_of::<Vec2>());
+        }
+        if self.contains(MeshAttributeFlags::COLOR) {
+            alignment = alignment.max(std::mem::align_of::<U8Vec4>());
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER4F32) {
+            alignment = alignment.max(std::mem::align_of::<Vec4>());
+        }
+        if self.contains(MeshAttributeFlags::OTHER4U32) {
+            alignment = alignment.max(std::mem::align_of::<UVec4>());
+        }
+        if self.contains(MeshAttributeFlags::OTHER4I32) {
+            alignment = alignment.max(std::mem::align_of::<IVec4>());
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER2F32) {
+            alignment = alignment.max(std::mem::align_of::<Vec2>());
+        }
+        if self.contains(MeshAttributeFlags::OTHER2U32) {
+            alignment = alignment.max(std::mem::align_of::<UVec2>());
+        }
+        if self.contains(MeshAttributeFlags::OTHER2I32) {
+            alignment = alignment.max(std::mem::align_of::<IVec2>());
+        }
+
+        if self.contains(MeshAttributeFlags::OTHER1F32) {
+            alignment = alignment.max(std::mem::align_of::<f32>());
+        }
+        if self.contains(MeshAttributeFlags::OTHER1U32) {
+            alignment = alignment.max(std::mem::align_of::<u32>());
+        }
+        if self.contains(MeshAttributeFlags::OTHER1I32) {
+            alignment = alignment.max(std::mem::align_of::<i32>());
+        }
+
+        alignment
+    }
+}
+
 pub struct AssetIntegrator {
     device: Arc<crate::graphics::Device>,
     asset_queue: Mutex<Vec<DelayedAsset>>,
-    vertex_buffer: AssetBuffer,
+    vertex_positions_buffer: AssetBuffer,
+    vertex_attributes_buffer: AssetBuffer,
     index_buffer: AssetBuffer,
 }
 
 impl AssetIntegrator {
     pub(crate) fn new(device: &Arc<crate::graphics::Device>) -> Self {
-        let vertex_buffer = AssetBuffer::new(
-            device,
-            if cfg!(not(target_arch = "wasm32")) {
-                AssetBuffer::SIZE_BIG
-            } else {
-                64
-            },
-            BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
-        );
         let index_buffer = AssetBuffer::new(
             device,
-            if cfg!(not(target_arch = "wasm32")) {
-                AssetBuffer::SIZE_SMALL
-            } else {
-                64
-            },
+            AssetBuffer::SIZE_MEDIUM,
             BufferUsage::INDEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
         );
 
         device.submit_transfers();
 
+        let vertex_buffer_positions = AssetBuffer::new(
+            device,
+            AssetBuffer::SIZE_BIG,
+            BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+        );
+        let vertex_buffer_attributes = AssetBuffer::new(
+            device,
+            AssetBuffer::SIZE_BIG,
+            BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+        );
+
         Self {
             device: device.clone(),
             asset_queue: Mutex::new(Vec::new()),
-            vertex_buffer,
+            vertex_positions_buffer: vertex_buffer_positions,
+            vertex_attributes_buffer: vertex_buffer_attributes,
             index_buffer,
         }
     }
@@ -173,80 +395,51 @@ impl AssetIntegrator {
     }
 
     fn integrate_mesh(&self, mesh: MeshData) -> RendererMesh {
-        if cfg!(target_arch = "wasm32") {
-            // WebGPU can't do multi draw indirect or bindless anyway and likely prefers having single buffer objects per mesh.
-
-            let mut buffer_usage = BufferUsage::VERTEX | BufferUsage::INITIAL_COPY;
-            let mut buffer_size = align_up(
-                std::mem::size_of_val(&mesh.vertices[..]),
-                std::mem::size_of::<crate::asset::Vertex>(),
-            );
-            if let Some(indices) = mesh.indices.as_ref() {
-                buffer_size += align_up(
-                    std::mem::size_of_val(&indices[..]),
-                    std::mem::size_of::<u32>(),
-                );
-                buffer_usage |= BufferUsage::INDEX;
-            };
-            let buffer = AssetBuffer::new(&self.device, buffer_size as u32, buffer_usage);
-            let vertex_buffer = buffer.get_slice(
-                std::mem::size_of_val(&mesh.vertices[..]),
-                std::mem::size_of::<crate::asset::Vertex>(),
-            );
-            self.device
-                .init_buffer(
-                    &mesh.vertices[..],
-                    vertex_buffer.buffer(),
-                    vertex_buffer.offset() as u64,
-                )
-                .unwrap();
-
-            let index_buffer = mesh.indices.as_ref().map(|indices| {
-                let ib_slice = buffer.get_slice(
-                    std::mem::size_of_val(&indices[..]),
-                    std::mem::size_of::<u32>(),
-                );
-                self.device
-                    .init_buffer(&indices, ib_slice.buffer(), ib_slice.offset() as u64)
-                    .unwrap();
-                ib_slice
-            });
-            return RendererMesh {
-                vertices: vertex_buffer,
-                indices: index_buffer,
-                parts: mesh.parts.iter().cloned().collect(), // TODO: change base type to boxed slice
-                bounding_box: mesh.bounding_box.clone(),
-                vertex_count: mesh.vertex_count,
-            };
-        }
-
         assert_ne!(mesh.vertex_count, 0);
 
-        let vertex_buffer = self.vertex_buffer.get_slice(
-            std::mem::size_of_val(&mesh.vertices[..]),
-            std::mem::size_of::<crate::asset::Vertex>(),
-        ); // FIXME: hardcoded vertex size
+        let buffer_slice_positions = self.vertex_positions_buffer.get_slice(
+            std::mem::size_of_val(&mesh.vertex_positions[..]),
+            std::mem::align_of::<Vec3A>(),
+        );
+
         self.device
             .init_buffer(
-                &mesh.vertices[..],
-                vertex_buffer.buffer(),
-                vertex_buffer.offset() as u64,
+                &mesh.vertex_positions[..],
+                buffer_slice_positions.buffer(),
+                buffer_slice_positions.offset() as u64,
             )
             .unwrap();
 
-        let index_buffer = mesh.indices.as_ref().map(|indices| {
+        let buffer_slice_attributes = self.vertex_attributes_buffer.get_slice(
+            std::mem::size_of_val(&mesh.vertex_attributes[..]),
+            MeshAttributeFlags::all().stride(),
+        );
+
+        self.device
+            .init_buffer(
+                &mesh.vertex_positions[..],
+                buffer_slice_attributes.buffer(),
+                buffer_slice_attributes.offset() as u64,
+            )
+            .unwrap();
+
+        let index_buffer = if mesh.indices.len() != 0 {
             let buffer = self.index_buffer.get_slice(
-                std::mem::size_of_val(&indices[..]),
+                std::mem::size_of_val(&mesh.indices[..]),
                 std::mem::size_of::<u32>(),
             );
             self.device
-                .init_buffer(&indices, buffer.buffer(), buffer.offset() as u64)
+                .init_buffer(&mesh.indices, buffer.buffer(), buffer.offset() as u64)
                 .unwrap();
-            buffer
-        });
+            Some(buffer)
+        } else {
+            None
+        };
 
         RendererMesh {
-            vertices: vertex_buffer,
+            vertex_attributes: buffer_slice_attributes,
+            vertex_positions: buffer_slice_positions,
+            attribute_flags: mesh.attribute_flags,
             indices: index_buffer,
             parts: mesh.parts.iter().cloned().collect(), // TODO: change base type to boxed slice
             bounding_box: mesh.bounding_box.clone(),
@@ -395,13 +588,19 @@ impl AssetIntegrator {
 
     #[inline(always)]
     pub(crate) fn bump_frame(&self, context: &GraphicsContext) {
-        self.vertex_buffer.bump_frame(context);
+        self.vertex_positions_buffer.bump_frame(context);
+        self.vertex_attributes_buffer.bump_frame(context);
         self.index_buffer.bump_frame(context);
     }
 
     #[inline(always)]
-    pub(crate) fn vertex_buffer(&self) -> &Arc<BufferSlice> {
-        self.vertex_buffer.buffer()
+    pub(crate) fn vertex_positions_buffer(&self) -> &Arc<BufferSlice> {
+        &self.vertex_positions_buffer.buffer()
+    }
+
+    #[inline(always)]
+    pub(crate) fn vertex_attributes_buffer(&self) -> &Arc<BufferSlice> {
+        &self.vertex_attributes_buffer.buffer()
     }
 
     #[inline(always)]

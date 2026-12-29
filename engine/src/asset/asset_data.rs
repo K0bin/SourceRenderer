@@ -6,6 +6,7 @@ use super::AssetType;
 use super::loaded_level::LevelData;
 use crate::graphics::{PackedShader, TextureInfo};
 use crate::math::BoundingBox;
+use crate::renderer::MeshAttributeFlags;
 
 #[derive(Clone)]
 pub struct MeshRange {
@@ -19,8 +20,10 @@ pub struct TextureData {
 }
 
 pub struct MeshData {
-    pub indices: Option<BoxBytes>,
-    pub vertices: BoxBytes,
+    pub indices: BoxBytes,
+    pub vertex_positions: BoxBytes,
+    pub vertex_attributes: BoxBytes,
+    pub attribute_flags: MeshAttributeFlags,
     pub parts: Box<[MeshRange]>,
     pub bounding_box: Option<BoundingBox>,
     pub vertex_count: u32,
