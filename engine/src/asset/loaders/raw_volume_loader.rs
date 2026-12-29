@@ -190,7 +190,7 @@ impl AssetLoader for RawVolumeLoader {
             indices: indices_data,
             vertex_positions: positions_data,
             vertex_attributes: box_bytes_of(Vec::<u8>::new().into_boxed_slice()),
-            attribute_flags: MeshAttributeFlags::POSITION,
+            attribute_flags: MeshAttributeFlags::empty(),
             parts: Box::new([MeshRange {
                 start: 0u32,
                 count: index_count,

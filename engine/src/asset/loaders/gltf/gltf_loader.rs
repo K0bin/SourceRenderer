@@ -1,16 +1,18 @@
+use std::alloc::{alloc, Layout};
 use std::io::{Cursor, Read as _, Seek as _, SeekFrom};
+use std::ptr::NonNull;
 use std::sync::Arc;
 
 use bevy_math::{EulerRot, I16Vec2, I16Vec3, I16Vec4, I8Vec2, I8Vec3, I8Vec4, Quat, U16Vec2, U16Vec3, U16Vec4, U8Vec2, U8Vec3, U8Vec4, Vec3A};
 use bevy_tasks::futures_lite::AsyncReadExt;
 use bevy_transform::components::Transform;
-use bytemuck::box_bytes_of;
+use bytemuck::{box_bytes_of, BoxBytes};
 use futures_lite::AsyncSeekExt;
 use gltf::buffer::{Source, View};
 use gltf::material::AlphaMode;
 use gltf::texture::WrappingMode;
 use gltf::{Accessor, Gltf, Material, Node, Primitive, Scene, Semantic};
-use gltf::accessor::{DataType, Dimensions};
+use gltf::accessor::Dimensions;
 use gltf::json::accessor::ComponentType;
 use io_util::RawDataReadAsync;
 use sourcerenderer_core::{Matrix4, Vec2, Vec3, Vec4};
@@ -163,8 +165,7 @@ impl GltfLoader {
 
             let vertices_count = positions.len();
             let mut attribute_flags = MeshAttributeFlags::empty();
-            let mut attributes_vec: Vec<u8> = Vec::new();
-            
+
             if normals.len() > 0 {
                 attribute_flags |= MeshAttributeFlags::NORMAL;
             }
@@ -175,16 +176,20 @@ impl GltfLoader {
                 attribute_flags |= MeshAttributeFlags::COLOR;
             }
 
-            let vertex_size = attribute_flags.stride() * vertices_count;
-            attributes_vec.resize(vertex_size, 0);
+            assert!(!attribute_flags.is_empty());
+
+            let attributes_stride = attribute_flags.stride();
+            let attributes_size = attributes_stride * vertices_count;
+
+            let layout = Layout::from_size_align(attributes_size, attribute_flags.alignment()).expect("Invalid attributes allocation layout");
+            let attributes_ptr = unsafe { alloc(layout) };
 
             for i in 0..vertices_count {
-                let normal = Vec3A::new(normals[i].x, normals[i].y, normals[i].z);
-
                 unsafe {
-                    let vertex_attribute_ptr = attributes_vec.as_mut_ptr().offset(i as isize);
+                    let vertex_attribute_ptr = attributes_ptr.offset((i * attributes_stride) as isize);
 
                     if attribute_flags.contains(MeshAttributeFlags::NORMAL) {
+                        let normal = Vec3A::new(normals[i].x, normals[i].y, normals[i].z);
                         let ptr = vertex_attribute_ptr.offset(attribute_flags.offset(MeshAttributeFlags::NORMAL) as isize);
                         assert_eq!(ptr as usize % std::mem::size_of::<Vec3A>(), 0);
                         std::ptr::copy_nonoverlapping(&normal as *const Vec3A as *const u8, ptr, std::mem::size_of_val(&normal));
@@ -205,7 +210,7 @@ impl GltfLoader {
             }
 
             let positions_data = box_bytes_of(positions.into_boxed_slice());
-            let attributes_data = box_bytes_of(attributes_vec.into_boxed_slice());
+            let attributes_data = unsafe { BoxBytes::from_raw_parts(NonNull::new(attributes_ptr).unwrap(), layout) };
 
             let indices_data = box_bytes_of(indices.into_boxed_slice());
 
@@ -403,14 +408,14 @@ impl GltfLoader {
             components * bytes_per_component
         }
 
-        async fn load_accessor<'a, T>(
+        async fn load_accessor<'a, T, F : Fn(&[u8], Dimensions, ComponentType) -> T> (
             gltf_file_path: &str,
             gltf_base_folder_path: &str,
             asset_mgr: &Arc<AssetManager>,
             buffer_cache: &'a mut FixedByteSizeCache<FilePageKey, Box<[u8]>>,
             accessor: Option<Accessor<'a>>,
             output: &mut Vec<T>,
-            transform: fn(data: &[u8], dimensions: Dimensions, component_type: ComponentType) -> T
+            transform: F
         ) {
             if accessor.is_none() {
                 return;
@@ -429,7 +434,6 @@ impl GltfLoader {
 
             let size = value_size(accessor.dimensions(), accessor.data_type());
             let stride = view.stride().unwrap_or(size);
-            assert_eq!(accessor.data_type(), DataType::F32);
 
             for i in 0..accessor.count() {
                 let offset = accessor.offset() + (i * stride);
@@ -518,6 +522,8 @@ impl GltfLoader {
         } else {
             gltf_file_path
         };
+
+        // TODO: Refactor so load_accessor directly writes into the allocated attributes data
 
         load_accessor(
             gltf_file_path,
@@ -684,11 +690,11 @@ impl GltfLoader {
             indices,
             |a, dimensions, component_type| {
                 assert_eq!(dimensions, Dimensions::Scalar);
-                if component_type == ComponentType::U8 {
+                let relative_index: u32 = if component_type == ComponentType::U8 {
                     let index: u8 = *bytemuck::from_bytes(a);
                     index as u32
                 } else if component_type == ComponentType::U16 {
-                    let index: u8 = *bytemuck::from_bytes(a);
+                    let index: u16 = *bytemuck::from_bytes(a);
                     index as u32
                 } else if component_type == ComponentType::I8 {
                     let index: i8 = *bytemuck::from_bytes(a);
@@ -700,53 +706,10 @@ impl GltfLoader {
                     index as u32
                 } else {
                     panic!("Unsupported index component type")
-                }
+                };
+                relative_index + index_base
             },
         ).await;
-
-        let indices_accessor = primitive.indices();
-        if let Some(indices_accessor) = indices_accessor {
-            assert!(indices_accessor.sparse().is_none());
-            let view = indices_accessor.view().unwrap();
-
-            let data = load_data(gltf_file_path, gltf_base_folder_path, asset_mgr, buffer_cache, &view).await;
-            let mut buffer_cursor = Cursor::new(&data);
-            buffer_cursor
-                .seek(SeekFrom::Start(indices_accessor.offset() as u64))
-                .unwrap();
-
-            for _ in 0..indices_accessor.count() {
-                let start = buffer_cursor.seek(SeekFrom::Current(0)).unwrap();
-
-                let mut attr_data = [0u8; 8];
-                assert!(indices_accessor.size() <= attr_data.len());
-                buffer_cursor
-                    .read_exact(&mut attr_data[..indices_accessor.size()])
-                    .unwrap();
-                assert!(indices_accessor.size() <= std::mem::size_of::<u32>());
-
-                if indices_accessor.size() == 4 {
-                    let index: u32 = unsafe { std::mem::transmute_copy(&attr_data) };
-                    indices.push(index + index_base);
-                } else if indices_accessor.size() == 2 {
-                    let index: u16 = unsafe { std::mem::transmute_copy(&attr_data) };
-                    indices.push(index as u32 + index_base);
-                } else {
-                    unimplemented!();
-                }
-
-                if let Some(stride) = view.stride() {
-                    assert!(stride > indices_accessor.size());
-                    buffer_cursor
-                        .seek(SeekFrom::Start(start + stride as u64))
-                        .unwrap();
-                }
-            }
-            assert!(
-                buffer_cursor.seek(SeekFrom::Current(0)).unwrap()
-                    <= (view.offset() + view.length()) as u64
-            );
-        }
     }
 
     fn load_material(

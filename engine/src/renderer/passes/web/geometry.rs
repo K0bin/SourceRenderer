@@ -239,6 +239,7 @@ impl GeometryPass {
                 continue;
             }
             let mesh = mesh.unwrap();
+            debug_assert_eq!(mesh.attribute_flags, MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR);
             let material_handle = model.material_handles()[part.part_index];
             let material = assets.get_material(material_handle);
             match material {

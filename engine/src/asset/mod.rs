@@ -6,15 +6,6 @@ mod fixed_byte_size_cache;
 mod loaded_level;
 pub mod loaders;
 
-#[derive(Clone, Copy, Debug, Zeroable, Pod)]
-#[repr(C)]
-pub struct Vertex {
-    pub position: Vec3,
-    pub tex_coord: Vec2,
-    pub normal: Vec3,
-    pub color: [u8; 4],
-}
-
 pub use asset_manager::{
     AssetContainer, AssetLoadPriority, AssetLoader, AssetLoaderProgress, AssetManager,
     LoadedAssetData,
