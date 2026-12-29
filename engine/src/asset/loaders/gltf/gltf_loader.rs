@@ -1,12 +1,12 @@
-use std::alloc::{alloc, Layout};
-use std::io::{Cursor, Read as _, Seek as _, SeekFrom};
+use std::alloc::{Layout, alloc_zeroed};
+use std::io::{Cursor, SeekFrom};
 use std::ptr::NonNull;
 use std::sync::Arc;
 
 use bevy_math::{EulerRot, I16Vec2, I16Vec3, I16Vec4, I8Vec2, I8Vec3, I8Vec4, Quat, U16Vec2, U16Vec3, U16Vec4, U8Vec2, U8Vec3, U8Vec4, Vec3A};
 use bevy_tasks::futures_lite::AsyncReadExt;
 use bevy_transform::components::Transform;
-use bytemuck::{box_bytes_of, BoxBytes};
+use bytemuck::{box_bytes_of, BoxBytes, cast_slice, NoUninit, cast_slice_mut};
 use futures_lite::AsyncSeekExt;
 use gltf::buffer::{Source, View};
 use gltf::material::AlphaMode;
@@ -98,24 +98,58 @@ impl GltfLoader {
             mesh_path += "/mesh/";
             mesh_path += &model_name;
 
+            let mut attribute_flags = MeshAttributeFlags::empty();
+            let primitive0 = mesh.primitives().next().unwrap();
+            if primitive0.get(&Semantic::Normals).is_some() {
+                attribute_flags |= MeshAttributeFlags::NORMAL;
+            }
+            if primitive0.get(&Semantic::TexCoords(0)).is_some() {
+                attribute_flags |= MeshAttributeFlags::UV;
+            }
+            if primitive0.get(&Semantic::Colors(0)).is_some() {
+                attribute_flags |= MeshAttributeFlags::COLOR;
+            }
+            assert!(!attribute_flags.is_empty());
+
+            let mut total_vertex_count = 0usize;
+            for primitive in mesh.primitives() {
+                total_vertex_count += primitive.get(&Semantic::Positions).unwrap().count();
+            }
+            let attributes_stride = attribute_flags.stride();
+            let attributes_size = attributes_stride * total_vertex_count;
+
+            let layout = Layout::from_size_align(attributes_size, attribute_flags.alignment()).expect("Invalid attributes allocation layout");
+            let mut attributes_data = unsafe {
+                BoxBytes::from_raw_parts(NonNull::new(alloc_zeroed(layout)).unwrap(), layout)
+            };
+
             let mut indices = Vec::<u32>::new();
-            let mut positions = Vec::<Vec3>::new();
-            let mut normals = Vec::<Vec3>::new();
-            let mut colors = Vec::<U8Vec4>::new();
-            let mut uvs = Vec::<Vec2>::new();
+            let mut positions = Vec::<Vec3A>::new();
             let mut parts = Vec::<MeshRange>::with_capacity(mesh.primitives().len());
             let mut bounding_box = Option::<BoundingBox>::None;
             let mut materials = Vec::<String>::new();
             for primitive in mesh.primitives() {
+                let mut primitive_attribute_flags = MeshAttributeFlags::empty();
+                if primitive.get(&Semantic::Normals).is_some() {
+                    primitive_attribute_flags |= MeshAttributeFlags::NORMAL;
+                }
+                if primitive.get(&Semantic::TexCoords(0)).is_some() {
+                    primitive_attribute_flags |= MeshAttributeFlags::UV;
+                }
+                if primitive.get(&Semantic::Colors(0)).is_some() {
+                    primitive_attribute_flags |= MeshAttributeFlags::COLOR;
+                }
+                debug_assert_eq!(attribute_flags, primitive_attribute_flags);
+
+                let positions_start = positions.len();
                 let part_start = indices.len();
                 GltfLoader::load_primitive(
                     &model_name,
                     &primitive,
                     asset_mgr,
                     &mut positions,
-                    &mut normals,
-                    &mut uvs,
-                    &mut colors,
+                    &mut attributes_data[positions_start * std::mem::size_of::<Vec3A>() ..],
+                    attributes_stride,
                     &mut indices,
                     gltf_file_path,
                     buffer_cache,
@@ -164,54 +198,7 @@ impl GltfLoader {
             }
 
             let vertices_count = positions.len();
-            let mut attribute_flags = MeshAttributeFlags::empty();
-
-            if normals.len() > 0 {
-                attribute_flags |= MeshAttributeFlags::NORMAL;
-            }
-            if uvs.len() > 0 {
-                attribute_flags |= MeshAttributeFlags::UV;
-            }
-            if colors.len() > 0 {
-                attribute_flags |= MeshAttributeFlags::COLOR;
-            }
-
-            assert!(!attribute_flags.is_empty());
-
-            let attributes_stride = attribute_flags.stride();
-            let attributes_size = attributes_stride * vertices_count;
-
-            let layout = Layout::from_size_align(attributes_size, attribute_flags.alignment()).expect("Invalid attributes allocation layout");
-            let attributes_ptr = unsafe { alloc(layout) };
-
-            for i in 0..vertices_count {
-                unsafe {
-                    let vertex_attribute_ptr = attributes_ptr.offset((i * attributes_stride) as isize);
-
-                    if attribute_flags.contains(MeshAttributeFlags::NORMAL) {
-                        let normal = Vec3A::new(normals[i].x, normals[i].y, normals[i].z);
-                        let ptr = vertex_attribute_ptr.offset(attribute_flags.offset(MeshAttributeFlags::NORMAL) as isize);
-                        assert_eq!(ptr as usize % std::mem::size_of::<Vec3A>(), 0);
-                        std::ptr::copy_nonoverlapping(&normal as *const Vec3A as *const u8, ptr, std::mem::size_of_val(&normal));
-                    }
-
-                    if attribute_flags.contains(MeshAttributeFlags::UV) {
-                        let ptr = vertex_attribute_ptr.offset(attribute_flags.offset(MeshAttributeFlags::UV) as isize);
-                        assert_eq!(ptr as usize % std::mem::size_of::<Vec2>(), 0);
-                        std::ptr::copy_nonoverlapping(&uvs[i] as *const Vec2 as *const u8, ptr, std::mem::size_of_val(&uvs[i]));
-                    }
-
-                    if attribute_flags.contains(MeshAttributeFlags::COLOR) {
-                        let ptr = vertex_attribute_ptr.offset(attribute_flags.offset(MeshAttributeFlags::COLOR) as isize);
-                        assert_eq!(ptr as usize % std::mem::size_of::<U8Vec4>(), 0);
-                        std::ptr::copy_nonoverlapping(&colors[i] as *const U8Vec4 as *const u8, ptr, std::mem::size_of_val(&colors[i]));
-                    }
-                }
-            }
-
             let positions_data = box_bytes_of(positions.into_boxed_slice());
-            let attributes_data = unsafe { BoxBytes::from_raw_parts(NonNull::new(attributes_ptr).unwrap(), layout) };
-
             let indices_data = box_bytes_of(indices.into_boxed_slice());
 
             if let Some(bounding_box) = bounding_box.as_mut() {
@@ -350,10 +337,9 @@ impl GltfLoader {
         _model_name: &'a str,
         primitive: &'a Primitive<'a>,
         asset_mgr: &'a Arc<AssetManager>,
-        output_positions: &'a mut Vec<Vec3>,
-        output_normals: &'a mut Vec<Vec3>,
-        output_uvs: &'a mut Vec<Vec2>,
-        output_colors: &'a mut Vec<U8Vec4>,
+        output_positions: &'a mut Vec<Vec3A>,
+        output_attributes: &mut [u8],
+        output_attributes_stride: usize,
         indices: &'a mut Vec<u32>,
         gltf_file_path: &'a str,
         buffer_cache: &'a mut FixedByteSizeCache<FilePageKey, Box<[u8]>>,
@@ -408,13 +394,14 @@ impl GltfLoader {
             components * bytes_per_component
         }
 
-        async fn load_accessor<'a, T, F : Fn(&[u8], Dimensions, ComponentType) -> T> (
+        async fn load_accessor<'a, T : NoUninit, F : Fn(&[u8], Dimensions, ComponentType) -> T> (
             gltf_file_path: &str,
             gltf_base_folder_path: &str,
             asset_mgr: &Arc<AssetManager>,
             buffer_cache: &'a mut FixedByteSizeCache<FilePageKey, Box<[u8]>>,
             accessor: Option<Accessor<'a>>,
-            output: &mut Vec<T>,
+            output: &mut [u8],
+            output_stride: usize,
             transform: F
         ) {
             if accessor.is_none() {
@@ -437,8 +424,11 @@ impl GltfLoader {
 
             for i in 0..accessor.count() {
                 let offset = accessor.offset() + (i * stride);
-                let final_data = transform(&data[offset..(offset + size.min(stride))], accessor.dimensions(), accessor.data_type());
-                output.push(final_data);
+                let final_data = [transform(&data[offset..(offset + size.min(stride))], accessor.dimensions(), accessor.data_type())];
+                let src_slice: &[u8] = cast_slice(&final_data);
+                let dst_offset = i * output_stride;
+                let dst = &mut output[dst_offset .. dst_offset + std::mem::size_of::<T>()];
+                dst.copy_from_slice(src_slice);
             }
         }
 
@@ -523,15 +513,18 @@ impl GltfLoader {
             gltf_file_path
         };
 
-        // TODO: Refactor so load_accessor directly writes into the allocated attributes data
-
+        let vertices_count = primitive.get(&Semantic::Positions).unwrap().count();
+        let old_positions_len = output_positions.len();
+        output_positions.resize(old_positions_len + vertices_count, Vec3A::new(0.0, 0.0, 0.0));
+        let primitive_positions_u8: &mut [u8] = cast_slice_mut(&mut output_positions[old_positions_len .. old_positions_len + vertices_count]);
         load_accessor(
             gltf_file_path,
             gltf_base_folder_path,
             asset_mgr,
             buffer_cache,
             primitive.get(&Semantic::Positions),
-            output_positions,
+            primitive_positions_u8,
+            std::mem::size_of::<Vec3A>(),
             |a, dimensions, component_type| {
                 assert_eq!(component_type, ComponentType::F32);
                 assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
@@ -546,7 +539,8 @@ impl GltfLoader {
             asset_mgr,
             buffer_cache,
             primitive.get(&Semantic::Normals),
-            output_normals,
+            output_attributes,
+            output_attributes_stride,
             |a, dimensions, component_type| {
                 assert_eq!(component_type, ComponentType::F32);
                 assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
@@ -561,7 +555,8 @@ impl GltfLoader {
             asset_mgr,
             buffer_cache,
             primitive.get(&Semantic::TexCoords(0)),
-            output_uvs,
+            output_attributes,
+            output_attributes_stride,
             |a, dimensions, component_type| {
                 assert_eq!(dimensions, Dimensions::Vec2);
                 if component_type == ComponentType::F32 {
@@ -594,7 +589,8 @@ impl GltfLoader {
             asset_mgr,
             buffer_cache,
             primitive.get(&Semantic::Colors(0)),
-            output_colors,
+            output_attributes,
+            output_attributes_stride,
             |a, dimensions, component_type| {
                 assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
 
@@ -681,35 +677,43 @@ impl GltfLoader {
             },
         ).await;
 
-        load_accessor(
-            gltf_file_path,
-            gltf_base_folder_path,
-            asset_mgr,
-            buffer_cache,
-            primitive.indices(),
-            indices,
-            |a, dimensions, component_type| {
-                assert_eq!(dimensions, Dimensions::Scalar);
-                let relative_index: u32 = if component_type == ComponentType::U8 {
-                    let index: u8 = *bytemuck::from_bytes(a);
-                    index as u32
-                } else if component_type == ComponentType::U16 {
-                    let index: u16 = *bytemuck::from_bytes(a);
-                    index as u32
-                } else if component_type == ComponentType::I8 {
-                    let index: i8 = *bytemuck::from_bytes(a);
-                    assert!(index >= 0);
-                    index as u32
-                } else if component_type == ComponentType::I16 {
-                    let index: i16 = *bytemuck::from_bytes(a);
-                    assert!(index >= 0);
-                    index as u32
-                } else {
-                    panic!("Unsupported index component type")
-                };
-                relative_index + index_base
-            },
-        ).await;
+        if let Some(indices_accessor) = primitive.indices() {
+            let indices_count = indices_accessor.count();
+            let old_indices_len = indices.len();
+            indices.resize(old_indices_len + indices_count, 0u32);
+            let primitive_indices_u8: &mut [u8] = cast_slice_mut(&mut indices[old_indices_len .. old_indices_len + indices_count]);
+
+            load_accessor(
+                gltf_file_path,
+                gltf_base_folder_path,
+                asset_mgr,
+                buffer_cache,
+                primitive.indices(),
+                primitive_indices_u8,
+                std::mem::size_of::<u32>(),
+                |a, dimensions, component_type| {
+                    assert_eq!(dimensions, Dimensions::Scalar);
+                    let relative_index: u32 = if component_type == ComponentType::U8 {
+                        let index: u8 = *bytemuck::from_bytes(a);
+                        index as u32
+                    } else if component_type == ComponentType::U16 {
+                        let index: u16 = *bytemuck::from_bytes(a);
+                        index as u32
+                    } else if component_type == ComponentType::I8 {
+                        let index: i8 = *bytemuck::from_bytes(a);
+                        assert!(index >= 0);
+                        index as u32
+                    } else if component_type == ComponentType::I16 {
+                        let index: i16 = *bytemuck::from_bytes(a);
+                        assert!(index >= 0);
+                        index as u32
+                    } else {
+                        panic!("Unsupported index component type")
+                    };
+                    relative_index + index_base
+                },
+            ).await;
+        }
     }
 
     fn load_material(
