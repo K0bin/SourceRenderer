@@ -92,7 +92,7 @@ impl GeometryPass {
                         format: Format::RGB32Float,
                     },
                     ShaderInputElement {
-                        input_assembler_binding: 2, // UV
+                        input_assembler_binding: 1, // UV
                         location_vk_mtl: 2,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
@@ -100,7 +100,7 @@ impl GeometryPass {
                         format: Format::RG32Float,
                     },
                     ShaderInputElement {
-                        input_assembler_binding: 0,
+                        input_assembler_binding: 1,
                         location_vk_mtl: 3,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
