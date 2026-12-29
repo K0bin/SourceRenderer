@@ -6,7 +6,6 @@ use sourcerenderer_core::Matrix4;
 
 use crate::asset::ModelHandle;
 use crate::graphics::*;
-use crate::renderer::asset::MeshAttribute;
 use crate::renderer::render_path::RenderPassParameters;
 
 pub struct AccelerationStructureUpdatePass {
@@ -61,7 +60,7 @@ impl AccelerationStructureUpdatePass {
                 }
                 let mesh = mesh.unwrap();
 
-                let pos_buffer = &mesh.attributes[MeshAttribute::Position as usize];
+                let pos_buffer = &mesh.vertex_positions;
 
                 let blas = {
                     let parts: Vec<AccelerationStructureMeshRange> = mesh

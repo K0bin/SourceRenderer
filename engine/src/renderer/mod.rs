@@ -39,4 +39,4 @@ pub use self::ecs::{
 pub use self::light::PointLight;
 pub use self::renderer::Renderer;
 pub use self::renderer_plugin::*;
-pub use self::vertex::Vertex;
+pub use self::asset::*;

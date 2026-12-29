@@ -3,7 +3,7 @@ use sourcerenderer_core::{Vec2, Vec2I, Vec2UI};
 use super::draw_prep::DrawPrepPass;
 use super::gpu_scene::DRAW_CAPACITY;
 use crate::graphics::*;
-use crate::renderer::asset::{GraphicsPipelineHandle, GraphicsPipelineInfo, MeshAttribute, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly};
+use crate::renderer::asset::{GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly};
 use crate::renderer::render_path::RenderPassParameters;
 use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResources};
 
@@ -229,7 +229,7 @@ impl VisibilityBufferPass {
             extent: Vec2UI::new(rtv_info.width, rtv_info.height),
         }]);
 
-        cmd_buffer.set_vertex_buffer(0, params.scene.attribute_buffers[MeshAttribute::Position as usize], 0);
+        cmd_buffer.set_vertex_buffer(0, params.scene.vertex_positions_buffer, 0);
         cmd_buffer.set_index_buffer(params.scene.index_buffer, 0, IndexFormat::U32);
 
         cmd_buffer.finish_binding();

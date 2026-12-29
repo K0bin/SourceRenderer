@@ -6,7 +6,7 @@ use sourcerenderer_core::{Matrix4, Vec3, Vec4};
 
 use crate::asset::{MaterialHandle, MeshHandle, ModelHandle};
 use crate::graphics::*;
-use crate::renderer::asset::{MeshAttribute, RendererAssetsReadOnly, RendererMaterial};
+use crate::renderer::asset::{RendererAssetsReadOnly, RendererMaterial};
 use crate::renderer::renderer_scene::RendererScene;
 
 pub const DRAWABLE_CAPACITY: u32 = 4096;
@@ -41,11 +41,7 @@ struct GPUMeshPart {
     mesh_first_index: u32,
     mesh_index_count: u32,
     mesh_positions_offset: u32,
-    mesh_uvs_offset: u32,
-    mesh_normals_offset: u32,
-    mesh_colors_offset: u32,
-    mesh_other4_offset: u32,
-    mesh_other1_offset: u32,
+    mesh_attributes_offset: u32,
 }
 
 #[repr(C)]
@@ -231,31 +227,15 @@ pub fn upload(
                         .indices
                         .as_ref()
                         .expect("Non indexed drawing is not supported");
-                    let attributes = &mesh.attributes;
+                    let attributes = &mesh.vertex_attributes;
                     assert_eq!(indices.offset() % (std::mem::size_of::<u32>() as u32), 0);
-                    for idx in 0..attributes.len() {
-                        assert_eq!(
-                            attributes[idx].offset() % (MeshAttribute::try_from(idx).unwrap().size() as u32),
-                            0
-                        );
-                    }
                     let gpu_part = GPUMeshPart {
                         material_index,
                         mesh_first_index: part.start
                             + indices.offset() / std::mem::size_of::<u32>() as u32,
                         mesh_index_count: part.count,
-                        mesh_positions_offset: attributes[MeshAttribute::Position as usize].offset()
-                            / (MeshAttribute::Position.size() as u32),
-                        mesh_normals_offset: attributes[MeshAttribute::Normal as usize].offset()
-                            / (MeshAttribute::Normal.size() as u32),
-                        mesh_colors_offset: attributes[MeshAttribute::Color as usize].offset()
-                            / (MeshAttribute::Color.size() as u32),
-                        mesh_uvs_offset: attributes[MeshAttribute::UV as usize].offset()
-                            / (MeshAttribute::UV.size() as u32),
-                        mesh_other1_offset: attributes[MeshAttribute::Other1F32 as usize].offset()
-                            / (MeshAttribute::Other1F32.size() as u32),
-                        mesh_other4_offset: attributes[MeshAttribute::Other4F32 as usize].offset()
-                            / (MeshAttribute::Other4F32.size() as u32),
+                        mesh_positions_offset: mesh.vertex_positions.offset(),
+                        mesh_attributes_offset: mesh.vertex_attributes.offset(),
                     };
                     parts.push(gpu_part);
                 }

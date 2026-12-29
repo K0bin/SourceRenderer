@@ -1,10 +1,11 @@
 use std::sync::Arc;
-
+use bevy_math::Vec3A;
 use sourcerenderer_core::{Matrix4, Vec2, Vec2I, Vec2UI};
 
 use crate::graphics::*;
-use crate::renderer::asset::{GraphicsPipelineHandle, GraphicsPipelineInfo, MeshAttribute, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly, RendererMaterial};
+use crate::renderer::asset::{GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly, RendererMaterial};
 use crate::renderer::drawable::View;
+use crate::renderer::MeshAttributeFlags;
 use crate::renderer::renderer_resources::{HistoryResourceEntry, RendererResources};
 use crate::renderer::renderer_scene::RendererScene;
 
@@ -66,19 +67,11 @@ impl GeometryPass {
             vertex_layout: VertexLayoutInfo {
                 input_assembler: &[InputAssemblerElement {
                     binding: 0,
-                    stride: std::mem::size_of::<f32>() * 3,
+                    stride: std::mem::size_of::<Vec3A>(),
                     input_rate: InputRate::PerVertex,
                 }, InputAssemblerElement {
                     binding: 1,
-                    stride: std::mem::size_of::<f32>() * 3,
-                    input_rate: InputRate::PerVertex,
-                }, InputAssemblerElement {
-                    binding: 2,
-                    stride: std::mem::size_of::<f32>() * 2,
-                    input_rate: InputRate::PerVertex,
-                }, InputAssemblerElement {
-                    binding: 3,
-                    stride: std::mem::size_of::<u8>() * 4,
+                    stride: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).stride(),
                     input_rate: InputRate::PerVertex,
                 }],
                 shader_inputs: &[
@@ -95,7 +88,7 @@ impl GeometryPass {
                         location_vk_mtl: 1,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
-                        offset: 0,
+                        offset: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).offset(MeshAttributeFlags::NORMAL),
                         format: Format::RGB32Float,
                     },
                     ShaderInputElement {
@@ -103,7 +96,7 @@ impl GeometryPass {
                         location_vk_mtl: 2,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
-                        offset: 0,
+                        offset: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).offset(MeshAttributeFlags::UV),
                         format: Format::RG32Float,
                     },
                     ShaderInputElement {
@@ -111,8 +104,8 @@ impl GeometryPass {
                         location_vk_mtl: 3,
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
-                        offset: 0,
-                        format: Format::R32UInt,
+                        offset: (MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV | MeshAttributeFlags::COLOR).offset(MeshAttributeFlags::COLOR),
+                        format: Format::RGBA8UNorm,
                     },
                 ],
             },
@@ -274,23 +267,13 @@ impl GeometryPass {
 
             cmd_buffer.set_vertex_buffer(
                 0,
-                BufferRef::Regular(mesh.attributes[MeshAttribute::Position as usize].buffer()),
-                mesh.attributes[MeshAttribute::Position as usize].offset() as u64,
+                BufferRef::Regular(mesh.vertex_positions.buffer()),
+                mesh.vertex_positions.offset() as u64,
             );
             cmd_buffer.set_vertex_buffer(
                 1,
-                BufferRef::Regular(mesh.attributes[MeshAttribute::Normal as usize].buffer()),
-                mesh.attributes[MeshAttribute::Normal as usize].offset() as u64,
-            );
-            cmd_buffer.set_vertex_buffer(
-                2,
-                BufferRef::Regular(mesh.attributes[MeshAttribute::UV as usize].buffer()),
-                mesh.attributes[MeshAttribute::UV as usize].offset() as u64,
-            );
-            cmd_buffer.set_vertex_buffer(
-                3,
-                BufferRef::Regular(mesh.attributes[MeshAttribute::Color as usize].buffer()),
-                mesh.attributes[MeshAttribute::Color as usize].offset() as u64,
+                BufferRef::Regular(mesh.vertex_attributes.buffer()),
+                mesh.vertex_attributes.offset() as u64,
             );
             if let Some(indices) = mesh.indices.as_ref() {
                 cmd_buffer.set_index_buffer(

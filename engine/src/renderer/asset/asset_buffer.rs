@@ -36,9 +36,20 @@ struct BufferRange {
 }
 
 impl AssetBuffer {
+    #[cfg(not(target_arch = "wasm32"))]
     pub const SIZE_BIG: u64 = 256 << 20;
+    #[cfg(not(target_arch = "wasm32"))]
     pub const SIZE_MEDIUM: u64 = 128 << 20;
+    #[cfg(not(target_arch = "wasm32"))]
     pub const SIZE_SMALL: u64 = 64 << 20;
+
+    // 128 MB is the max bindable range WebGPU guarantees for a storage buffer
+    #[cfg(target_arch = "wasm32")]
+    pub const SIZE_BIG: u64 = 64 << 20;
+    #[cfg(target_arch = "wasm32")]
+    pub const SIZE_MEDIUM: u64 = 32 << 20;
+    #[cfg(target_arch = "wasm32")]
+    pub const SIZE_SMALL: u64 = 16 << 20;
 
     pub fn new(device: &Arc<Device>, size: u64, usage: BufferUsage) -> Self {
         let buffer = device

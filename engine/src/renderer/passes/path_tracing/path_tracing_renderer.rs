@@ -145,7 +145,7 @@ impl PathTracingRenderer {
         cmd_buf.bind_storage_buffer(
             BindingFrequency::Frame,
             9,
-            scene.vertex_buffer,
+            scene.vertex_attributes_buffer,
             0,
             WHOLE_BUFFER,
         );

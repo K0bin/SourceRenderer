@@ -47,7 +47,8 @@ pub struct FrameBindings<'a> {
     gpu_scene_buffer: BufferRef<'a>,
     camera_buffer: BufferRef<'a>,
     camera_history_buffer: BufferRef<'a>,
-    vertex_buffer: BufferRef<'a>,
+    vertex_positions_buffer: BufferRef<'a>,
+    vertex_attributes_buffer: BufferRef<'a>,
     index_buffer: BufferRef<'a>,
     directional_lights: TransientBufferSlice,
     point_lights: TransientBufferSlice,
@@ -231,7 +232,8 @@ impl ConservativeRenderer {
             gpu_scene_buffer: BufferRef::Transient(&gpu_scene_buffers.buffer),
             camera_buffer: camera_buffer.clone(),
             camera_history_buffer: camera_history_buffer.clone(),
-            vertex_buffer: scene.vertex_buffer.clone(),
+            vertex_positions_buffer: scene.vertex_positions_buffer.clone(),
+            vertex_attributes_buffer: scene.vertex_attributes_buffer.clone(),
             index_buffer: scene.index_buffer.clone(),
             directional_lights: directional_lights_buffer,
             point_lights: point_lights_buffer,
@@ -554,7 +556,7 @@ pub fn setup_frame(cmd_buf: &mut CommandBuffer, frame_bindings: &FrameBindings) 
     cmd_buf.bind_storage_buffer(
         BindingFrequency::Frame,
         9,
-        frame_bindings.vertex_buffer,
+        frame_bindings.vertex_positions_buffer,
         0,
         WHOLE_BUFFER,
     );

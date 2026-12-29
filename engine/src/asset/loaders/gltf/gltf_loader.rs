@@ -1,10 +1,10 @@
 use std::io::{Cursor, Read as _, Seek as _, SeekFrom};
 use std::sync::Arc;
 
-use bevy_math::{EulerRot, I16Vec2, I16Vec3, I16Vec4, I8Vec2, I8Vec3, I8Vec4, Quat, U16Vec2, U16Vec3, U16Vec4, U8Vec2, U8Vec3, U8Vec4};
+use bevy_math::{EulerRot, I16Vec2, I16Vec3, I16Vec4, I8Vec2, I8Vec3, I8Vec4, Quat, U16Vec2, U16Vec3, U16Vec4, U8Vec2, U8Vec3, U8Vec4, Vec3A};
 use bevy_tasks::futures_lite::AsyncReadExt;
 use bevy_transform::components::Transform;
-use bytemuck::{box_bytes_of, BoxBytes};
+use bytemuck::box_bytes_of;
 use futures_lite::AsyncSeekExt;
 use gltf::buffer::{Source, View};
 use gltf::material::AlphaMode;
@@ -18,11 +18,11 @@ use crate::asset::asset_manager::AssetFile;
 use crate::asset::loaded_level::{LevelData, LoadedEntityParent};
 use crate::asset::{
     AssetData, AssetLoadPriority, AssetLoader, AssetLoaderProgress, AssetManager, AssetType,
-    FixedByteSizeCache, MeshData, MeshRange, ModelData, Vertex,
+    FixedByteSizeCache, MeshData, MeshRange, ModelData,
 };
 use crate::math::BoundingBox;
 use crate::renderer::{DirectionalLightComponent, PointLightComponent, StaticRenderableComponent};
-use crate::renderer::asset::{MeshAttribute, MESH_ATTRIBUTE_COUNT};
+use crate::renderer::asset::MeshAttributeFlags;
 
 const FILE_PAGE_SIZE: usize = 16_384;
 const READ_AHEAD_PAGE_COUNT: usize = 16;
@@ -99,7 +99,7 @@ impl GltfLoader {
             let mut indices = Vec::<u32>::new();
             let mut positions = Vec::<Vec3>::new();
             let mut normals = Vec::<Vec3>::new();
-            let mut colors = Vec::<u32>::new();
+            let mut colors = Vec::<U8Vec4>::new();
             let mut uvs = Vec::<Vec2>::new();
             let mut parts = Vec::<MeshRange>::with_capacity(mesh.primitives().len());
             let mut bounding_box = Option::<BoundingBox>::None;
@@ -162,16 +162,51 @@ impl GltfLoader {
             }
 
             let vertices_count = positions.len();
-            let mut attributes: [BoxBytes; MESH_ATTRIBUTE_COUNT] = [
-                box_bytes_of(Box::<[u8]>::default()), box_bytes_of(Box::<[u8]>::default()),
-                box_bytes_of(Box::<[u8]>::default()), box_bytes_of(Box::<[u8]>::default()),
-                box_bytes_of(Box::<[u8]>::default()), box_bytes_of(Box::<[u8]>::default()),
-                box_bytes_of(Box::<[u8]>::default()),
-            ];
-            attributes[MeshAttribute::Position as usize] = box_bytes_of(positions.into_boxed_slice());
-            attributes[MeshAttribute::Normal as usize] = box_bytes_of(normals.into_boxed_slice());
-            attributes[MeshAttribute::UV as usize] = box_bytes_of(uvs.into_boxed_slice());
-            attributes[MeshAttribute::Color as usize] = box_bytes_of(colors.into_boxed_slice());
+            let mut attribute_flags = MeshAttributeFlags::empty();
+            let mut attributes_vec: Vec<u8> = Vec::new();
+            
+            if normals.len() > 0 {
+                attribute_flags |= MeshAttributeFlags::NORMAL;
+            }
+            if uvs.len() > 0 {
+                attribute_flags |= MeshAttributeFlags::UV;
+            }
+            if colors.len() > 0 {
+                attribute_flags |= MeshAttributeFlags::COLOR;
+            }
+
+            let vertex_size = attribute_flags.stride() * vertices_count;
+            attributes_vec.resize(vertex_size, 0);
+
+            for i in 0..vertices_count {
+                let normal = Vec3A::new(normals[i].x, normals[i].y, normals[i].z);
+
+                unsafe {
+                    let vertex_attribute_ptr = attributes_vec.as_mut_ptr().offset(i as isize);
+
+                    if attribute_flags.contains(MeshAttributeFlags::NORMAL) {
+                        let ptr = vertex_attribute_ptr.offset(attribute_flags.offset(MeshAttributeFlags::NORMAL) as isize);
+                        assert_eq!(ptr as usize % std::mem::size_of::<Vec3A>(), 0);
+                        std::ptr::copy_nonoverlapping(&normal as *const Vec3A as *const u8, ptr, std::mem::size_of_val(&normal));
+                    }
+
+                    if attribute_flags.contains(MeshAttributeFlags::UV) {
+                        let ptr = vertex_attribute_ptr.offset(attribute_flags.offset(MeshAttributeFlags::UV) as isize);
+                        assert_eq!(ptr as usize % std::mem::size_of::<Vec2>(), 0);
+                        std::ptr::copy_nonoverlapping(&uvs[i] as *const Vec2 as *const u8, ptr, std::mem::size_of_val(&uvs[i]));
+                    }
+
+                    if attribute_flags.contains(MeshAttributeFlags::COLOR) {
+                        let ptr = vertex_attribute_ptr.offset(attribute_flags.offset(MeshAttributeFlags::COLOR) as isize);
+                        assert_eq!(ptr as usize % std::mem::size_of::<U8Vec4>(), 0);
+                        std::ptr::copy_nonoverlapping(&colors[i] as *const U8Vec4 as *const u8, ptr, std::mem::size_of_val(&colors[i]));
+                    }
+                }
+            }
+
+            let positions_data = box_bytes_of(positions.into_boxed_slice());
+            let attributes_data = box_bytes_of(attributes_vec.into_boxed_slice());
+
             let indices_data = box_bytes_of(indices.into_boxed_slice());
 
             if let Some(bounding_box) = bounding_box.as_mut() {
@@ -186,7 +221,9 @@ impl GltfLoader {
                     &mesh_path,
                     AssetData::Mesh(MeshData {
                         indices: indices_data,
-                        attributes,
+                        vertex_positions: positions_data,
+                        vertex_attributes: attributes_data,
+                        attribute_flags,
                         bounding_box,
                         parts: parts.into_boxed_slice(),
                         vertex_count: vertices_count as u32,
@@ -311,7 +348,7 @@ impl GltfLoader {
         output_positions: &'a mut Vec<Vec3>,
         output_normals: &'a mut Vec<Vec3>,
         output_uvs: &'a mut Vec<Vec2>,
-        output_colors: &'a mut Vec<u32>,
+        output_colors: &'a mut Vec<U8Vec4>,
         indices: &'a mut Vec<u32>,
         gltf_file_path: &'a str,
         buffer_cache: &'a mut FixedByteSizeCache<FilePageKey, Box<[u8]>>,
@@ -573,13 +610,12 @@ impl GltfLoader {
                     assert!(f_vec.y >= 0.0);
                     assert!(f_vec.z >= 0.0);
                     assert!(f_vec.w >= 0.0);
-                    let vec = U8Vec4::new(
+                    U8Vec4::new(
                         ((f_vec.x / max_component) * max) as u8,
                         ((f_vec.y / max_component) * max) as u8,
                         ((f_vec.z / max_component) * max) as u8,
                         ((f_vec.w / max_component) * max) as u8,
-                    );
-                    bytemuck::cast::<U8Vec4, u32>(vec)
+                    )
                 } else if component_type == ComponentType::U8 {
                     let max = u8::MAX;
                     let vec: U8Vec4 = if dimensions == Dimensions::Vec3 {
@@ -588,8 +624,7 @@ impl GltfLoader {
                     } else {
                         *bytemuck::from_bytes(a)
                     };
-                    let vec = U8Vec4::new(vec.x, vec.y, vec.z, vec.w);
-                    bytemuck::cast::<U8Vec4, u32>(vec)
+                    U8Vec4::new(vec.x, vec.y, vec.z, vec.w)
                 } else if component_type == ComponentType::I8 {
                     let vec: I8Vec4 = if dimensions == Dimensions::Vec3 {
                         let vec3: I8Vec3 = *bytemuck::from_bytes(a);
@@ -605,8 +640,7 @@ impl GltfLoader {
                     let i8_max_f = i8::MAX as f32;
                     f_vec = Vec4::new(f_vec.x / i8_max_f, f_vec.y / i8_max_f, f_vec.z / i8_max_f, f_vec.w / i8_max_f);
                     let u_max = u8::MAX as f32;
-                    let vec = U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8);
-                    bytemuck::cast::<U8Vec4, u32>(vec)
+                    U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
                 } else if component_type == ComponentType::U16 {
                     let vec: U16Vec4 = if dimensions == Dimensions::Vec3 {
                         let vec3: U16Vec3 = *bytemuck::from_bytes(a);
@@ -618,8 +652,7 @@ impl GltfLoader {
                     let u16_max_f = i8::MAX as f32;
                     f_vec = Vec4::new(f_vec.x / u16_max_f, f_vec.y / u16_max_f, f_vec.z / u16_max_f, f_vec.w / u16_max_f);
                     let u_max = u8::MAX as f32;
-                    let vec = U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8);
-                    bytemuck::cast::<U8Vec4, u32>(vec)
+                    U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
                 } else if component_type == ComponentType::I8 {
                     let vec: I16Vec4 = if dimensions == Dimensions::Vec3 {
                         let vec3: I16Vec3 = *bytemuck::from_bytes(a);
@@ -635,8 +668,7 @@ impl GltfLoader {
                     let i16_max_f = i16::MAX as f32;
                     f_vec = Vec4::new(f_vec.x / i16_max_f, f_vec.y / i16_max_f, f_vec.z / i16_max_f, f_vec.w / i16_max_f);
                     let u_max = u8::MAX as f32;
-                    let vec = U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8);
-                    bytemuck::cast::<U8Vec4, u32>(vec)
+                    U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8)
                 } else {
                     panic!("Unsupported color component type")
                 }

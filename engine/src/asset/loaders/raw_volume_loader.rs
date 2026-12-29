@@ -11,6 +11,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::Arc;
+use crate::renderer::asset::MeshAttributeFlags;
 
 pub struct RawVolumeLoader {}
 
@@ -160,7 +161,7 @@ impl AssetLoader for RawVolumeLoader {
             *val = (*val - min_value) / (max_value - min_value);
         }
 
-        let (vertices, indices) = marching_cubes(
+        let (positions, indices) = marching_cubes(
             (downsampled_width, downsampled_height, downsampled_depth),
             |x, y, z| {
                 values[(z as usize) * (downsampled_width as usize) * (downsampled_height as usize)
@@ -171,9 +172,9 @@ impl AssetLoader for RawVolumeLoader {
             spacing * SIZE_SCALE_FACTOR * (RESOLUTION_DOWNSCALE_FACTOR as f32),
             RESOLUTION_DOWNSCALE_FACTOR as u32,
         );
-        let vertex_count = vertices.len() as u32;
-        let vertices_box = vertices.into_boxed_slice();
-        let vertices_data = box_bytes_of(vertices_box);
+        let vertex_count = positions.len() as u32;
+        let positions_box = positions.into_boxed_slice();
+        let positions_data = box_bytes_of(positions_box);
         let index_count = indices.len() as u32;
         let indices_box = indices.into_boxed_slice();
         let indices_data = box_bytes_of(indices_box);
@@ -186,8 +187,10 @@ impl AssetLoader for RawVolumeLoader {
         );
 
         let mesh = MeshData {
-            indices: Some(indices_data),
-            vertices: vertices_data,
+            indices: indices_data,
+            vertex_positions: positions_data,
+            vertex_attributes: box_bytes_of(Vec::<u8>::new().into_boxed_slice()),
+            attribute_flags: MeshAttributeFlags::POSITION,
             parts: Box::new([MeshRange {
                 start: 0u32,
                 count: index_count,
