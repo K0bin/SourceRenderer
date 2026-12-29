@@ -6,6 +6,7 @@ use sourcerenderer_core::Matrix4;
 
 use crate::asset::ModelHandle;
 use crate::graphics::*;
+use crate::renderer::asset::MeshAttribute;
 use crate::renderer::render_path::RenderPassParameters;
 
 pub struct AccelerationStructureUpdatePass {
@@ -60,6 +61,8 @@ impl AccelerationStructureUpdatePass {
                 }
                 let mesh = mesh.unwrap();
 
+                let pos_buffer = &mesh.attributes[MeshAttribute::Position as usize];
+
                 let blas = {
                     let parts: Vec<AccelerationStructureMeshRange> = mesh
                         .parts
@@ -76,14 +79,14 @@ impl AccelerationStructureUpdatePass {
 
                     debug_assert_ne!(mesh.vertex_count, 0);
                     let info = BottomLevelAccelerationStructureInfo {
-                        vertex_buffer: mesh.vertices.buffer(),
-                        vertex_buffer_offset: mesh.vertices.offset() as usize,
+                        vertex_buffer: pos_buffer.buffer(),
+                        vertex_buffer_offset: pos_buffer.offset() as usize,
                         index_buffer: mesh.indices.as_ref().unwrap().buffer(),
                         index_buffer_offset: mesh.indices.as_ref().unwrap().offset() as usize,
                         index_format: IndexFormat::U32,
                         vertex_position_offset: 0,
                         vertex_format: Format::RGB32Float,
-                        vertex_stride: std::mem::size_of::<crate::renderer::Vertex>() as u32,
+                        vertex_stride: std::mem::size_of::<f32>() as u32 * 3u32,
                         mesh_parts: &parts,
                         opaque: true,
                         max_vertex: mesh.vertex_count - 1,

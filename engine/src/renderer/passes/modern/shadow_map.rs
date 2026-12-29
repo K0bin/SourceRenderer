@@ -3,10 +3,7 @@ use std::sync::Arc;
 
 use crate::graphics::*;
 use crate::renderer::Vertex;
-use crate::renderer::asset::{
-    ComputePipelineHandle, GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage,
-    RendererAssets, RendererAssetsReadOnly,
-};
+use crate::renderer::asset::{ComputePipelineHandle, GraphicsPipelineHandle, GraphicsPipelineInfo, MeshAttribute, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly};
 use crate::renderer::light::RendererDirectionalLight;
 use crate::renderer::passes::modern::gpu_scene::{DRAW_CAPACITY, DRAWABLE_CAPACITY, PART_CAPACITY};
 use crate::renderer::render_path::{RenderPassParameters, SceneInfo};
@@ -351,7 +348,7 @@ impl ShadowMapPass {
                 extent: Vec2UI::new(dsv_info.width, dsv_info.height),
             }]);
 
-            cmd_buffer.set_vertex_buffer(0, pass_params.scene.vertex_buffer, 0);
+            cmd_buffer.set_vertex_buffer(0, pass_params.scene.attribute_buffers[MeshAttribute::Position as usize], 0);
             cmd_buffer.set_index_buffer(pass_params.scene.index_buffer, 0, IndexFormat::U32);
 
             cmd_buffer.set_push_constant_data(&[cascade.view_proj]);

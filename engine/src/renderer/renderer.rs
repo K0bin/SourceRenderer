@@ -9,7 +9,7 @@ use sourcerenderer_core::Vec3;
 use sourcerenderer_core::console::Console;
 use web_time::{Duration, Instant};
 
-use super::asset::RendererAssets;
+use super::asset::{RendererAssets, MESH_ATTRIBUTE_COUNT};
 use super::drawable::{
     RendererStaticDrawable, RendererVolumeDrawable, make_camera_proj, make_camera_view,
 };
@@ -237,10 +237,21 @@ impl Renderer {
             update_visibility(&mut self.scene, &read_assets);
         }
 
+        let attribute_buffers = self.assets.attribute_buffers();
+        let attribute_buffer_refs: [BufferRef; MESH_ATTRIBUTE_COUNT] = [
+            BufferRef::Regular(&attribute_buffers[0]),
+            BufferRef::Regular(&attribute_buffers[1]),
+            BufferRef::Regular(&attribute_buffers[2]),
+            BufferRef::Regular(&attribute_buffers[3]),
+            BufferRef::Regular(&attribute_buffers[4]),
+            BufferRef::Regular(&attribute_buffers[5]),
+            BufferRef::Regular(&attribute_buffers[6]),
+        ];
+
         let scene_info = SceneInfo {
             scene: &self.scene,
             active_view_index: 0,
-            vertex_buffer: BufferRef::Regular(self.assets.vertex_buffer()),
+            attribute_buffers: attribute_buffer_refs,
             index_buffer: BufferRef::Regular(self.assets.index_buffer()),
             lightmap: None,
         };

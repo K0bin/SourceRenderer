@@ -36,15 +36,16 @@ struct BufferRange {
 }
 
 impl AssetBuffer {
-    pub const SIZE_BIG: u32 = 512 << 20;
-    pub const SIZE_SMALL: u32 = 256 << 20;
+    pub const SIZE_BIG: u64 = 256 << 20;
+    pub const SIZE_MEDIUM: u64 = 128 << 20;
+    pub const SIZE_SMALL: u64 = 64 << 20;
 
-    pub fn new(device: &Arc<Device>, size: u32, usage: BufferUsage) -> Self {
+    pub fn new(device: &Arc<Device>, size: u64, usage: BufferUsage) -> Self {
         let buffer = device
             .create_buffer(
                 &BufferInfo {
-                    size: size as u64,
-                    usage: usage,
+                    size,
+                    usage,
                     sharing_mode: QueueSharingMode::Exclusive,
                 },
                 MemoryUsage::GPUMemory,
@@ -54,7 +55,7 @@ impl AssetBuffer {
         let free_range = BufferRange {
             offset: 0,
             aligned_offset: 0,
-            length: size,
+            length: size as u32,
         };
 
         Self {
@@ -68,6 +69,7 @@ impl AssetBuffer {
         }
     }
 
+    // TODO: Implement proper allocator and resizing (with a copy)
     pub fn get_slice(&self, length: usize, alignment: usize) -> AssetBufferSlice {
         if DEBUG {
             let offset = self.internal.debug_offset.fetch_add(
@@ -140,6 +142,11 @@ impl AssetBuffer {
     pub fn buffer(&self) -> &Arc<BufferSlice> {
         &self.internal.buffer
     }
+
+    pub fn buffer_size(&self) -> u64 {
+        self.internal.buffer.info().size
+    }
+
 }
 
 impl AssetBufferInternal {

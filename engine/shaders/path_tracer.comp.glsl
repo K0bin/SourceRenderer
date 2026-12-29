@@ -315,8 +315,8 @@ void rayMiss(vec3 rayDirection, uint iteration, out RayHitResult result) {
     }
 }
 
-bool getHistoryColor(GPUDrawable drawable, Vertex vertex, vec3 transformedPosition, out vec4 oldColor) {
-    vec4 lastFramePosition = drawable.oldTransform * vec4(vertex.position, 1.0);
+bool getHistoryColor(GPUDrawable drawable, vec3 vertexPosition, vec3 transformedPosition, out vec4 oldColor) {
+    vec4 lastFramePosition = drawable.oldTransform * vec4(vertexPosition, 1.0);
     vec4 lastFramePositionClipspace = oldCamera.viewProj * lastFramePosition;
     vec4 lastFramePositionNDC = lastFramePositionClipspace;
     lastFramePositionNDC.xyz /= lastFramePositionNDC.w;

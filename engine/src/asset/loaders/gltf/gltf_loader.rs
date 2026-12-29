@@ -1,18 +1,19 @@
 use std::io::{Cursor, Read as _, Seek as _, SeekFrom};
 use std::sync::Arc;
 
-use bevy_math::{EulerRot, Quat};
+use bevy_math::{EulerRot, I16Vec2, I16Vec3, I16Vec4, I8Vec2, I8Vec3, I8Vec4, Quat, U16Vec2, U16Vec3, U16Vec4, U8Vec2, U8Vec3, U8Vec4};
 use bevy_tasks::futures_lite::AsyncReadExt;
 use bevy_transform::components::Transform;
-use bytemuck::box_bytes_of;
+use bytemuck::{box_bytes_of, BoxBytes};
 use futures_lite::AsyncSeekExt;
 use gltf::buffer::{Source, View};
 use gltf::material::AlphaMode;
 use gltf::texture::WrappingMode;
-use gltf::{Gltf, Material, Node, Primitive, Scene, Semantic};
+use gltf::{Accessor, Gltf, Material, Node, Primitive, Scene, Semantic};
+use gltf::accessor::{DataType, Dimensions};
+use gltf::json::accessor::ComponentType;
 use io_util::RawDataReadAsync;
 use sourcerenderer_core::{Matrix4, Vec2, Vec3, Vec4};
-
 use crate::asset::asset_manager::AssetFile;
 use crate::asset::loaded_level::{LevelData, LoadedEntityParent};
 use crate::asset::{
@@ -21,6 +22,7 @@ use crate::asset::{
 };
 use crate::math::BoundingBox;
 use crate::renderer::{DirectionalLightComponent, PointLightComponent, StaticRenderableComponent};
+use crate::renderer::asset::{MeshAttribute, MESH_ATTRIBUTE_COUNT};
 
 const FILE_PAGE_SIZE: usize = 16_384;
 const READ_AHEAD_PAGE_COUNT: usize = 16;
@@ -63,7 +65,7 @@ impl GltfLoader {
             ),
         };
 
-        let fixed_position = fixup_vec(&translation);
+        let fixed_position = fixup_vec(translation);
         let fixed_rotation = Vec4::new(rotation.x, rotation.y, rotation.z, rotation.w);
         let rot_quat = Quat::from_vec4(fixed_rotation).normalize();
         let euler_angles = rot_quat.to_euler(EulerRot::XYZ);
@@ -95,7 +97,10 @@ impl GltfLoader {
             mesh_path += &model_name;
 
             let mut indices = Vec::<u32>::new();
-            let mut vertices = Vec::<Vertex>::new();
+            let mut positions = Vec::<Vec3>::new();
+            let mut normals = Vec::<Vec3>::new();
+            let mut colors = Vec::<u32>::new();
+            let mut uvs = Vec::<Vec2>::new();
             let mut parts = Vec::<MeshRange>::with_capacity(mesh.primitives().len());
             let mut bounding_box = Option::<BoundingBox>::None;
             let mut materials = Vec::<String>::new();
@@ -105,7 +110,10 @@ impl GltfLoader {
                     &model_name,
                     &primitive,
                     asset_mgr,
-                    &mut vertices,
+                    &mut positions,
+                    &mut normals,
+                    &mut uvs,
+                    &mut colors,
                     &mut indices,
                     gltf_file_path,
                     buffer_cache,
@@ -153,13 +161,18 @@ impl GltfLoader {
                 part.start = indices.len() as u32 - part.start - part.count;
             }
 
-            let vertices_count = vertices.len();
-            let vertices_box = vertices.into_boxed_slice();
-            let vertices_data = box_bytes_of(vertices_box);
-
-            let indices_count = indices.len();
-            let indices_box = indices.into_boxed_slice();
-            let indices_data = box_bytes_of(indices_box);
+            let vertices_count = positions.len();
+            let mut attributes: [BoxBytes; MESH_ATTRIBUTE_COUNT] = [
+                box_bytes_of(Box::<[u8]>::default()), box_bytes_of(Box::<[u8]>::default()),
+                box_bytes_of(Box::<[u8]>::default()), box_bytes_of(Box::<[u8]>::default()),
+                box_bytes_of(Box::<[u8]>::default()), box_bytes_of(Box::<[u8]>::default()),
+                box_bytes_of(Box::<[u8]>::default()),
+            ];
+            attributes[MeshAttribute::Position as usize] = box_bytes_of(positions.into_boxed_slice());
+            attributes[MeshAttribute::Normal as usize] = box_bytes_of(normals.into_boxed_slice());
+            attributes[MeshAttribute::UV as usize] = box_bytes_of(uvs.into_boxed_slice());
+            attributes[MeshAttribute::Color as usize] = box_bytes_of(colors.into_boxed_slice());
+            let indices_data = box_bytes_of(indices.into_boxed_slice());
 
             if let Some(bounding_box) = bounding_box.as_mut() {
                 // Right hand -> left hand coordinate system conversion
@@ -172,8 +185,8 @@ impl GltfLoader {
                 asset_mgr.add_asset_data(
                     &mesh_path,
                     AssetData::Mesh(MeshData {
-                        indices: (indices_count > 0).then(|| indices_data),
-                        vertices: vertices_data,
+                        indices: indices_data,
+                        attributes,
                         bounding_box,
                         parts: parts.into_boxed_slice(),
                         vertex_count: vertices_count as u32,
@@ -295,7 +308,10 @@ impl GltfLoader {
         _model_name: &'a str,
         primitive: &'a Primitive<'a>,
         asset_mgr: &'a Arc<AssetManager>,
-        vertices: &'a mut Vec<Vertex>,
+        output_positions: &'a mut Vec<Vec3>,
+        output_normals: &'a mut Vec<Vec3>,
+        output_uvs: &'a mut Vec<Vec2>,
+        output_colors: &'a mut Vec<u32>,
         indices: &'a mut Vec<u32>,
         gltf_file_path: &'a str,
         buffer_cache: &'a mut FixedByteSizeCache<FilePageKey, Box<[u8]>>,
@@ -326,6 +342,62 @@ impl GltfLoader {
                         range.map(|(offset, _)| offset).unwrap_or(0),
                     )
                 }
+            }
+        }
+
+        fn value_size(dimensions: Dimensions, component_type: ComponentType) -> usize {
+            let components = match dimensions {
+                Dimensions::Scalar => 1,
+                Dimensions::Vec2 => 2,
+                Dimensions::Vec3 => 3,
+                Dimensions::Vec4 => 4,
+                Dimensions::Mat2 => 4,
+                Dimensions::Mat3 => 9,
+                Dimensions::Mat4 => 16,
+            };
+            let bytes_per_component = match component_type {
+                ComponentType::I8 => 1,
+                ComponentType::U8 => 1,
+                ComponentType::I16 => 2,
+                ComponentType::U16 => 2,
+                ComponentType::U32 => 4,
+                ComponentType::F32 => 4,
+            };
+            components * bytes_per_component
+        }
+
+        async fn load_accessor<'a, T>(
+            gltf_file_path: &str,
+            gltf_base_folder_path: &str,
+            asset_mgr: &Arc<AssetManager>,
+            buffer_cache: &'a mut FixedByteSizeCache<FilePageKey, Box<[u8]>>,
+            accessor: Option<Accessor<'a>>,
+            output: &mut Vec<T>,
+            transform: fn(data: &[u8], dimensions: Dimensions, component_type: ComponentType) -> T
+        ) {
+            if accessor.is_none() {
+                return;
+            }
+            let accessor = accessor.unwrap();
+
+            assert!(accessor.sparse().is_none());
+            let view = accessor.view().unwrap();
+            let data = load_data(
+                gltf_file_path,
+                gltf_base_folder_path,
+                asset_mgr,
+                buffer_cache,
+                &view,
+            ).await;
+
+            let size = value_size(accessor.dimensions(), accessor.data_type());
+            let stride = view.stride().unwrap_or(size);
+            assert_eq!(accessor.data_type(), DataType::F32);
+
+            for i in 0..accessor.count() {
+                let offset = accessor.offset() + (i * stride);
+                let final_data = transform(&data[offset..(offset + size.min(stride))], accessor.dimensions(), accessor.data_type());
+                output.push(final_data);
             }
         }
 
@@ -403,130 +475,202 @@ impl GltfLoader {
             data.into_boxed_slice()
         }
 
-        let index_base = vertices.len() as u32;
+        let index_base = output_positions.len() as u32;
         let gltf_base_folder_path = if let Some(last_slash) = gltf_file_path.rfind('/') {
             &gltf_file_path[..last_slash]
         } else {
             gltf_file_path
         };
 
-        {
-            let positions = primitive.get(&Semantic::Positions).unwrap();
-            assert!(positions.sparse().is_none());
-            let positions_view = positions.view().unwrap();
-            let positions_data = load_data(
-                gltf_file_path,
-                gltf_base_folder_path,
-                asset_mgr,
-                buffer_cache,
-                &positions_view,
-            )
-            .await;
-            let mut positions_buffer_cursor = Cursor::new(positions_data);
-            let positions_stride = if let Some(stride) = positions_view.stride() {
-                stride
-            } else {
-                positions.size()
-            };
+        load_accessor(
+            gltf_file_path,
+            gltf_base_folder_path,
+            asset_mgr,
+            buffer_cache,
+            primitive.get(&Semantic::Positions),
+            output_positions,
+            |a, dimensions, component_type| {
+                assert_eq!(component_type, ComponentType::F32);
+                assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
+                let vec: Vec3 = *bytemuck::from_bytes(a);
+                fixup_vec(vec)
+            },
+        ).await;
 
-            let normals = primitive.get(&Semantic::Normals).unwrap();
-            assert!(normals.sparse().is_none());
-            let normals_view = normals.view().unwrap();
-            let normals_data = load_data(
-                gltf_file_path,
-                gltf_base_folder_path,
-                asset_mgr,
-                buffer_cache,
-                &normals_view,
-            )
-            .await;
-            let mut normals_buffer_cursor = Cursor::new(normals_data);
-            let normals_stride = if let Some(stride) = normals_view.stride() {
-                stride
-            } else {
-                normals.size()
-            };
+        load_accessor(
+            gltf_file_path,
+            gltf_base_folder_path,
+            asset_mgr,
+            buffer_cache,
+            primitive.get(&Semantic::Normals),
+            output_normals,
+            |a, dimensions, component_type| {
+                assert_eq!(component_type, ComponentType::F32);
+                assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
+                let vec: Vec3 = *bytemuck::from_bytes(a);
+                fixup_vec(vec).normalize()
+            },
+        ).await;
 
-            let texcoords = primitive.get(&Semantic::TexCoords(0)).unwrap();
-            assert!(texcoords.sparse().is_none());
-            let texcoords_view = texcoords.view().unwrap();
-            let texcoords_data = load_data(
-                gltf_file_path,
-                gltf_base_folder_path,
-                asset_mgr,
-                buffer_cache,
-                &texcoords_view,
-            )
-            .await;
-            let mut texcoords_buffer_cursor = Cursor::new(texcoords_data);
-            let texcoords_stride = if let Some(stride) = texcoords_view.stride() {
-                stride
-            } else {
-                texcoords.size()
-            };
+        load_accessor(
+            gltf_file_path,
+            gltf_base_folder_path,
+            asset_mgr,
+            buffer_cache,
+            primitive.get(&Semantic::TexCoords(0)),
+            output_uvs,
+            |a, dimensions, component_type| {
+                assert_eq!(dimensions, Dimensions::Vec2);
+                if component_type == ComponentType::F32 {
+                    *bytemuck::from_bytes(a)
+                } else if component_type == ComponentType::U8 {
+                    let vec: U8Vec2 = *bytemuck::from_bytes(a);
+                    let max = u8::MAX as f32;
+                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                } else if component_type == ComponentType::I8 {
+                    let vec: I8Vec2 = *bytemuck::from_bytes(a);
+                    let max = i8::MAX as f32;
+                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                } else if component_type == ComponentType::U16 {
+                    let vec: U16Vec2 = *bytemuck::from_bytes(a);
+                    let max = u16::MAX as f32;
+                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                } else if component_type == ComponentType::I16 {
+                    let vec: I16Vec2 = *bytemuck::from_bytes(a);
+                    let max = i16::MAX as f32;
+                    Vec2::new(vec.x as f32 / max, vec.y as f32 / max)
+                } else {
+                    panic!("Unsupported component type")
+                }
+            },
+        ).await;
 
-            positions_buffer_cursor
-                .seek(SeekFrom::Start(positions.offset() as u64))
-                .unwrap();
-            normals_buffer_cursor
-                .seek(SeekFrom::Start(normals.offset() as u64))
-                .unwrap();
-            texcoords_buffer_cursor
-                .seek(SeekFrom::Start(texcoords.offset() as u64))
-                .unwrap();
+        load_accessor(
+            gltf_file_path,
+            gltf_base_folder_path,
+            asset_mgr,
+            buffer_cache,
+            primitive.get(&Semantic::Colors(0)),
+            output_colors,
+            |a, dimensions, component_type| {
+                assert!(dimensions == Dimensions::Vec3 || dimensions == Dimensions::Vec4);
 
-            assert_eq!(positions.count(), normals.count());
-            for i in 0..positions.count() {
-                positions_buffer_cursor
-                    .seek(SeekFrom::Start(
-                        positions.offset() as u64 + (i * positions_stride) as u64,
-                    ))
-                    .unwrap();
-                let mut position_data = [0u8; 12];
-                assert!(positions.size() <= position_data.len());
-                assert_eq!(positions.size(), std::mem::size_of::<Vec3>());
-                positions_buffer_cursor
-                    .read_exact(&mut position_data[..positions.size()])
-                    .unwrap();
+                if component_type != ComponentType::U8 {
+                    log::warn!("Color component type isn't u8, doing bad conversion");
+                }
 
-                normals_buffer_cursor
-                    .seek(SeekFrom::Start(
-                        normals.offset() as u64 + (i * normals_stride) as u64,
-                    ))
-                    .unwrap();
-                let mut normal_data = [0u8; 12];
-                assert!(normals.size() <= normal_data.len());
-                assert_eq!(normals.size(), std::mem::size_of::<Vec3>());
-                normals_buffer_cursor
-                    .read_exact(&mut normal_data[..normals.size()])
-                    .unwrap();
+                if component_type == ComponentType::F32 {
+                    let f_vec: Vec4 = if dimensions == Dimensions::Vec3 {
+                        let vec3: Vec3 = *bytemuck::from_bytes(a);
+                        Vec4::new(vec3.x, vec3.y, vec3.z, 1.0)
+                    } else {
+                        *bytemuck::from_bytes(a)
+                    };
 
-                texcoords_buffer_cursor
-                    .seek(SeekFrom::Start(
-                        texcoords.offset() as u64 + (i * texcoords_stride) as u64,
-                    ))
-                    .unwrap();
-                let mut texcoords_data = [0u8; 8];
-                assert!(texcoords.size() <= texcoords_data.len());
-                assert_eq!(texcoords.size(), std::mem::size_of::<Vec2>());
-                texcoords_buffer_cursor
-                    .read_exact(&mut texcoords_data[..texcoords.size()])
-                    .unwrap();
+                    let max_component = f_vec.x.max(f_vec.y).max(f_vec.z).max(f_vec.w);
+                    let max = u8::MAX as f32;
+                    assert!(f_vec.x >= 0.0);
+                    assert!(f_vec.y >= 0.0);
+                    assert!(f_vec.z >= 0.0);
+                    assert!(f_vec.w >= 0.0);
+                    let vec = U8Vec4::new(
+                        ((f_vec.x / max_component) * max) as u8,
+                        ((f_vec.y / max_component) * max) as u8,
+                        ((f_vec.z / max_component) * max) as u8,
+                        ((f_vec.w / max_component) * max) as u8,
+                    );
+                    bytemuck::cast::<U8Vec4, u32>(vec)
+                } else if component_type == ComponentType::U8 {
+                    let max = u8::MAX;
+                    let vec: U8Vec4 = if dimensions == Dimensions::Vec3 {
+                        let vec3: U8Vec3 = *bytemuck::from_bytes(a);
+                        U8Vec4::new(vec3.x, vec3.y, vec3.z, max)
+                    } else {
+                        *bytemuck::from_bytes(a)
+                    };
+                    let vec = U8Vec4::new(vec.x, vec.y, vec.z, vec.w);
+                    bytemuck::cast::<U8Vec4, u32>(vec)
+                } else if component_type == ComponentType::I8 {
+                    let vec: I8Vec4 = if dimensions == Dimensions::Vec3 {
+                        let vec3: I8Vec3 = *bytemuck::from_bytes(a);
+                        I8Vec4::new(vec3.x, vec3.y, vec3.z, i8::MAX)
+                    } else {
+                        *bytemuck::from_bytes(a)
+                    };
+                    assert!(vec.x >= 0);
+                    assert!(vec.y >= 0);
+                    assert!(vec.z >= 0);
+                    assert!(vec.w >= 0);
+                    let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
+                    let i8_max_f = i8::MAX as f32;
+                    f_vec = Vec4::new(f_vec.x / i8_max_f, f_vec.y / i8_max_f, f_vec.z / i8_max_f, f_vec.w / i8_max_f);
+                    let u_max = u8::MAX as f32;
+                    let vec = U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8);
+                    bytemuck::cast::<U8Vec4, u32>(vec)
+                } else if component_type == ComponentType::U16 {
+                    let vec: U16Vec4 = if dimensions == Dimensions::Vec3 {
+                        let vec3: U16Vec3 = *bytemuck::from_bytes(a);
+                        U16Vec4::new(vec3.x, vec3.y, vec3.z, u16::MAX)
+                    } else {
+                        *bytemuck::from_bytes(a)
+                    };
+                    let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
+                    let u16_max_f = i8::MAX as f32;
+                    f_vec = Vec4::new(f_vec.x / u16_max_f, f_vec.y / u16_max_f, f_vec.z / u16_max_f, f_vec.w / u16_max_f);
+                    let u_max = u8::MAX as f32;
+                    let vec = U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8);
+                    bytemuck::cast::<U8Vec4, u32>(vec)
+                } else if component_type == ComponentType::I8 {
+                    let vec: I16Vec4 = if dimensions == Dimensions::Vec3 {
+                        let vec3: I16Vec3 = *bytemuck::from_bytes(a);
+                        I16Vec4::new(vec3.x, vec3.y, vec3.z, i16::MAX)
+                    } else {
+                        *bytemuck::from_bytes(a)
+                    };
+                    assert!(vec.x >= 0);
+                    assert!(vec.y >= 0);
+                    assert!(vec.z >= 0);
+                    assert!(vec.w >= 0);
+                    let mut f_vec = Vec4::new(vec.x as f32, vec.y as f32, vec.z as f32, vec.w as f32);
+                    let i16_max_f = i16::MAX as f32;
+                    f_vec = Vec4::new(f_vec.x / i16_max_f, f_vec.y / i16_max_f, f_vec.z / i16_max_f, f_vec.w / i16_max_f);
+                    let u_max = u8::MAX as f32;
+                    let vec = U8Vec4::new((f_vec.x * u_max) as u8, (f_vec.y * u_max) as u8, (f_vec.z * u_max) as u8, (f_vec.w * u_max) as u8);
+                    bytemuck::cast::<U8Vec4, u32>(vec)
+                } else {
+                    panic!("Unsupported color component type")
+                }
+            },
+        ).await;
 
-                let position_raw: Vec3 = unsafe { std::mem::transmute_copy(&position_data) };
-                let normal_raw: Vec3 = unsafe { std::mem::transmute_copy(&normal_data) };
-                let position = fixup_vec(&position_raw);
-                let normal = fixup_vec(&normal_raw).normalize();
-                let tex_coord: Vec2 = unsafe { std::mem::transmute_copy(&texcoords_data) };
-                assert_eq!(std::mem::size_of::<Vertex>(), 36);
-                vertices.push(Vertex {
-                    position,
-                    normal,
-                    tex_coord,
-                    color: [255, 255, 255, 255],
-                });
-            }
-        }
+        load_accessor(
+            gltf_file_path,
+            gltf_base_folder_path,
+            asset_mgr,
+            buffer_cache,
+            primitive.indices(),
+            indices,
+            |a, dimensions, component_type| {
+                assert_eq!(dimensions, Dimensions::Scalar);
+                if component_type == ComponentType::U8 {
+                    let index: u8 = *bytemuck::from_bytes(a);
+                    index as u32
+                } else if component_type == ComponentType::U16 {
+                    let index: u8 = *bytemuck::from_bytes(a);
+                    index as u32
+                } else if component_type == ComponentType::I8 {
+                    let index: i8 = *bytemuck::from_bytes(a);
+                    assert!(index >= 0);
+                    index as u32
+                } else if component_type == ComponentType::I16 {
+                    let index: i16 = *bytemuck::from_bytes(a);
+                    assert!(index >= 0);
+                    index as u32
+                } else {
+                    panic!("Unsupported index component type")
+                }
+            },
+        ).await;
 
         let indices_accessor = primitive.indices();
         if let Some(indices_accessor) = indices_accessor {
@@ -732,7 +876,7 @@ impl AssetLoader for GltfLoader {
 // glTF uses a right-handed coordinate system. glTF defines +Y as up, +Z as forward, and -X as right; the front of a glTF asset faces +Z.
 // We use a left-handed coordinate system with +Y as up, +Z as forward and +X as right. => flip X
 #[inline(always)]
-fn fixup_vec(vec: &Vec3) -> Vec3 {
+fn fixup_vec(vec: Vec3) -> Vec3 {
     let mut new_vec = vec.clone();
     new_vec.x = -new_vec.x;
     return new_vec;

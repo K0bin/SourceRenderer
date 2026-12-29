@@ -1,4 +1,8 @@
 use std::sync::Arc;
+use atomic_refcell::AtomicRefCell;
+use bevy_math::{U8Vec4, Vec3A};
+use bitflags::bitflags;
+use num_enum::{IntoPrimitive, TryFromPrimitive};
 use super::*;
 use crate::Mutex;
 use crate::asset::{
@@ -10,46 +14,137 @@ use crate::graphics::*;
 use log::trace;
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu::{TexturePlane, TextureSwizzle};
+use sourcerenderer_core::{Vec2, Vec4};
 
 struct DelayedAsset {
     fence: QueueFenceValue,
     asset: RendererAssetWithHandle,
 }
 
+#[repr(C)]
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct AllAttributesVertex {
+    pub position: Vec3A,
+    pub normal: Vec3A,
+    pub uv: Vec2,
+    pub other_2: Vec2,
+    pub other_4: Vec4,
+    pub other_1: f32,
+    pub color: U8Vec4,
+}
+
+const _: () = assert_eq!(std::mem::size_of::<AllAttributesVertex>(), 72);
+
+
+bitflags! {
+  #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+  pub struct MeshAttributeFlags : u16 {
+    const POSITION  = 0b1;
+    const NORMAL    = 0b11;
+    const UV        = 0b111;
+    const COLOR     = 0b1111;
+    const OTHER1F32 = 0b11111;
+    const OTHER2F32 = 0b111111;
+    const OTHER4F32 = 0b1111111;
+  }
+}
+
+#[repr(usize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, IntoPrimitive, TryFromPrimitive)]
+pub enum MeshAttribute {
+    Position = 0usize,
+    Normal = 1usize,
+    UV = 2usize,
+    Color = 3usize,
+    Other1F32 = 4usize,
+    Other2F32 = 5usize,
+    Other4F32 = 6usize,
+}
+
+impl MeshAttribute {
+    pub fn size(self) -> usize {
+        if self == MeshAttribute::Position {
+            std::mem::size_of::<f32>() * 3
+        } else if self == MeshAttribute::Normal {
+            std::mem::size_of::<f32>() * 3
+        } else if self == MeshAttribute::UV {
+            std::mem::size_of::<f32>() * 2
+        } else if self == MeshAttribute::Color {
+            std::mem::size_of::<u8>() * 4
+        } else if self == MeshAttribute::Other1F32 {
+            std::mem::size_of::<f32>()
+        } else if self == MeshAttribute::Other2F32 {
+            std::mem::size_of::<f32>() * 2
+        } else if self == MeshAttribute::Other4F32 {
+            std::mem::size_of::<u8>() * 4
+        } else {
+            unreachable!()
+        }
+    }
+}
+
+pub const MESH_ATTRIBUTE_COUNT: usize = 7;
+const EMPTY_BUFFER_SIZE: u64 = 6;
+
 pub struct AssetIntegrator {
     device: Arc<crate::graphics::Device>,
     asset_queue: Mutex<Vec<DelayedAsset>>,
-    vertex_buffer: AssetBuffer,
+    attribute_buffers: [AtomicRefCell<AssetBuffer>; MESH_ATTRIBUTE_COUNT], // TODO: Consider grouping: Positions, Essentials (normals + UV), Color, Other1, Other2, Other4
     index_buffer: AssetBuffer,
 }
 
 impl AssetIntegrator {
     pub(crate) fn new(device: &Arc<crate::graphics::Device>) -> Self {
-        let vertex_buffer = AssetBuffer::new(
-            device,
-            if cfg!(not(target_arch = "wasm32")) {
-                AssetBuffer::SIZE_BIG
-            } else {
-                64
-            },
-            BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
-        );
         let index_buffer = AssetBuffer::new(
             device,
-            if cfg!(not(target_arch = "wasm32")) {
-                AssetBuffer::SIZE_SMALL
-            } else {
-                64
-            },
+            AssetBuffer::SIZE_MEDIUM,
             BufferUsage::INDEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
         );
 
         device.submit_transfers();
 
+        let empty_attribute_buffers = [
+            AtomicRefCell::new(AssetBuffer::new(
+                device,
+                AssetBuffer::SIZE_BIG,
+                BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+            )),
+            AtomicRefCell::new(AssetBuffer::new(
+                device,
+                EMPTY_BUFFER_SIZE,
+                BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+            )),
+            AtomicRefCell::new(AssetBuffer::new(
+                device,
+                EMPTY_BUFFER_SIZE,
+                BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+            )),
+            AtomicRefCell::new(AssetBuffer::new(
+                device,
+                EMPTY_BUFFER_SIZE,
+                BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+            )),
+            AtomicRefCell::new(AssetBuffer::new(
+                device,
+                EMPTY_BUFFER_SIZE,
+                BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+            )),
+            AtomicRefCell::new(AssetBuffer::new(
+                device,
+                EMPTY_BUFFER_SIZE,
+                BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+            )),
+            AtomicRefCell::new(AssetBuffer::new(
+                device,
+                EMPTY_BUFFER_SIZE,
+                BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
+            )),
+        ];
+
         Self {
             device: device.clone(),
             asset_queue: Mutex::new(Vec::new()),
-            vertex_buffer,
+            attribute_buffers: empty_attribute_buffers,
             index_buffer,
         }
     }
@@ -173,80 +268,60 @@ impl AssetIntegrator {
     }
 
     fn integrate_mesh(&self, mesh: MeshData) -> RendererMesh {
-        if cfg!(target_arch = "wasm32") {
-            // WebGPU can't do multi draw indirect or bindless anyway and likely prefers having single buffer objects per mesh.
+        assert_ne!(mesh.vertex_count, 0);
 
-            let mut buffer_usage = BufferUsage::VERTEX | BufferUsage::INITIAL_COPY;
-            let mut buffer_size = align_up(
-                std::mem::size_of_val(&mesh.vertices[..]),
-                std::mem::size_of::<crate::asset::Vertex>(),
-            );
-            if let Some(indices) = mesh.indices.as_ref() {
-                buffer_size += align_up(
-                    std::mem::size_of_val(&indices[..]),
-                    std::mem::size_of::<u32>(),
+        let mut attribute_slices = SmallVec::<[AssetBufferSlice; MESH_ATTRIBUTE_COUNT]>::with_capacity(MESH_ATTRIBUTE_COUNT);
+        for (attribute_idx, attribute) in mesh.attributes.iter().enumerate() {
+            if attribute.len() == 0 {
+                continue;
+            }
+            let attribute_kind = MeshAttribute::try_from(attribute_idx).unwrap();
+
+            let mut buffer = self.attribute_buffers[attribute_idx].borrow_mut();
+            if buffer.buffer_size() == EMPTY_BUFFER_SIZE {
+                let new_buffer =  AssetBuffer::new(
+                    &self.device,
+                    AssetBuffer::SIZE_MEDIUM,
+                    BufferUsage::VERTEX | BufferUsage::COPY_DST | BufferUsage::STORAGE,
                 );
-                buffer_usage |= BufferUsage::INDEX;
-            };
-            let buffer = AssetBuffer::new(&self.device, buffer_size as u32, buffer_usage);
-            let vertex_buffer = buffer.get_slice(
-                std::mem::size_of_val(&mesh.vertices[..]),
-                std::mem::size_of::<crate::asset::Vertex>(),
+                *buffer = new_buffer;
+            }
+
+            let buffer_slice = buffer.get_slice(
+                std::mem::size_of_val(&attribute[..]),
+                attribute_kind.size(),
             );
+            
             self.device
                 .init_buffer(
-                    &mesh.vertices[..],
-                    vertex_buffer.buffer(),
-                    vertex_buffer.offset() as u64,
+                    &attribute[..],
+                    buffer_slice.buffer(),
+                    buffer_slice.offset() as u64,
                 )
                 .unwrap();
 
-            let index_buffer = mesh.indices.as_ref().map(|indices| {
-                let ib_slice = buffer.get_slice(
-                    std::mem::size_of_val(&indices[..]),
-                    std::mem::size_of::<u32>(),
-                );
-                self.device
-                    .init_buffer(&indices, ib_slice.buffer(), ib_slice.offset() as u64)
-                    .unwrap();
-                ib_slice
-            });
-            return RendererMesh {
-                vertices: vertex_buffer,
-                indices: index_buffer,
-                parts: mesh.parts.iter().cloned().collect(), // TODO: change base type to boxed slice
-                bounding_box: mesh.bounding_box.clone(),
-                vertex_count: mesh.vertex_count,
-            };
+            attribute_slices.insert(attribute_idx, buffer_slice);
         }
 
-        assert_ne!(mesh.vertex_count, 0);
-
-        let vertex_buffer = self.vertex_buffer.get_slice(
-            std::mem::size_of_val(&mesh.vertices[..]),
-            std::mem::size_of::<crate::asset::Vertex>(),
-        ); // FIXME: hardcoded vertex size
-        self.device
-            .init_buffer(
-                &mesh.vertices[..],
-                vertex_buffer.buffer(),
-                vertex_buffer.offset() as u64,
-            )
-            .unwrap();
-
-        let index_buffer = mesh.indices.as_ref().map(|indices| {
+        let index_buffer = if mesh.indices.len() != 0 {
             let buffer = self.index_buffer.get_slice(
-                std::mem::size_of_val(&indices[..]),
+                std::mem::size_of_val(&mesh.indices[..]),
                 std::mem::size_of::<u32>(),
             );
             self.device
-                .init_buffer(&indices, buffer.buffer(), buffer.offset() as u64)
+                .init_buffer(&mesh.indices, buffer.buffer(), buffer.offset() as u64)
                 .unwrap();
-            buffer
-        });
+            Some(buffer)
+        } else {
+            None
+        };
+
+        let Ok(attributes) = attribute_slices.into_inner() else {
+            unreachable!()
+        };
 
         RendererMesh {
-            vertices: vertex_buffer,
+            attributes,
             indices: index_buffer,
             parts: mesh.parts.iter().cloned().collect(), // TODO: change base type to boxed slice
             bounding_box: mesh.bounding_box.clone(),
@@ -395,13 +470,30 @@ impl AssetIntegrator {
 
     #[inline(always)]
     pub(crate) fn bump_frame(&self, context: &GraphicsContext) {
-        self.vertex_buffer.bump_frame(context);
+        for attributes in &self.attribute_buffers {
+            let attribute_ref = attributes.borrow();
+            attribute_ref.bump_frame(context);
+        }
         self.index_buffer.bump_frame(context);
     }
 
     #[inline(always)]
-    pub(crate) fn vertex_buffer(&self) -> &Arc<BufferSlice> {
-        self.vertex_buffer.buffer()
+    pub(crate) fn attribute_buffers(&self) -> [Arc<BufferSlice>; MESH_ATTRIBUTE_COUNT] {
+        [
+            self.attribute_buffers[0].borrow().buffer().clone(),
+            self.attribute_buffers[1].borrow().buffer().clone(),
+            self.attribute_buffers[2].borrow().buffer().clone(),
+            self.attribute_buffers[3].borrow().buffer().clone(),
+            self.attribute_buffers[4].borrow().buffer().clone(),
+            self.attribute_buffers[5].borrow().buffer().clone(),
+            self.attribute_buffers[6].borrow().buffer().clone(),
+        ]
+    }
+
+    #[inline(always)]
+    pub(crate) fn attribute_buffer(&self, attribute: MeshAttribute) -> Arc<BufferSlice> {
+        let attribute = self.attribute_buffers[attribute as usize].borrow();
+        attribute.buffer().clone()
     }
 
     #[inline(always)]

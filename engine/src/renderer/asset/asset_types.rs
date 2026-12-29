@@ -132,7 +132,7 @@ pub type RendererComputePipeline = CompiledPipeline<ComputeCompileTask>;
 pub type RendererRayTracingPipeline = CompiledPipeline<RayTracingCompileTask>;
 
 pub struct RendererMesh {
-    pub vertices: AssetBufferSlice,
+    pub attributes: [AssetBufferSlice; MESH_ATTRIBUTE_COUNT],
     pub indices: Option<AssetBufferSlice>,
     pub parts: Box<[MeshRange]>,
     pub bounding_box: Option<BoundingBox>,
