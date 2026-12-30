@@ -246,7 +246,7 @@ impl ImageBasedLightingPreparation {
         let counter_buffer = cmd_buffer.upload_dynamic_data(pass_params.device, &[0u32; 6], BufferUsage::STORAGE).unwrap();
 
         const MAX_MIPS: u32 = 13;
-        let mut mip_views = SmallVec::<[Ref<Arc<TextureView>>; MAX_MIPS as usize]>::with_capacity(mips as usize);
+        let mut mip_views = SmallVec::<Ref<Arc<TextureView>>, { MAX_MIPS as usize }>::with_capacity(mips as usize);
         assert!(mips < MAX_MIPS);
         for i in 0..mips {
             // Repeat this as a hack around the lazy view creation. Need to overhaul that.
@@ -276,7 +276,7 @@ impl ImageBasedLightingPreparation {
                 HistoryResourceEntry::Current,
             ));
         }
-        let mip_view_refs: SmallVec<[&TextureView; 11]> = mip_views.iter().map(|view| &***view).collect();
+        let mip_view_refs: SmallVec<&TextureView, 11> = mip_views.iter().map(|view| &***view).collect();
 
         cmd_buffer.bind_sampling_view(
             BindingFrequency::VeryFrequent,

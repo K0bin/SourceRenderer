@@ -7,7 +7,6 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::Query;
 use bevy_math::Affine3A;
 use bytemuck::box_bytes_of;
-use smallvec::smallvec;
 use sourcerenderer_core::gpu::{Format, SampleCount, TextureDimension, TextureInfo, TextureUsage};
 use sourcerenderer_engine::asset::{AssetData, AssetHandle, AssetLoadPriority, AssetManager, AssetManagerECSResource, AssetType, TextureData, TextureHandle};
 use sourcerenderer_engine::dear_imgui_rs::{ChildWindow, ColorEditFlags, Condition, ListBox};
@@ -17,6 +16,7 @@ use sourcerenderer_engine::transform::InterpolatedTransform;
 use sourcerenderer_engine::{DearImgui, VolumeDrawableTransparencyMode, dear_imgui_rs};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use smallvec::SmallVec;
 use sourcerenderer_core::Vec3;
 
 pub(super) struct UIPlugin;
@@ -617,7 +617,7 @@ fn update_texture(path: &str, width: u32, components: usize, colors: &Colors<TEX
                     _ => unreachable!()
                 }
             },
-            data: smallvec![data_bytemuck]
+            data: SmallVec::from([data_bytemuck])
         }),
         AssetLoadPriority::High
     );

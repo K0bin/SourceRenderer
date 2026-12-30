@@ -230,7 +230,7 @@ impl gpu::Device<VkBackend> for VkDevice {
     }
 
     fn get_buffer_heap_info(&self, info: &gpu::BufferInfo) -> gpu::ResourceHeapInfo {
-        let mut queue_families = SmallVec::<[u32; 3]>::new();
+        let mut queue_families = SmallVec::<u32, 3>::new();
         let mut sharing_mode = vk::SharingMode::EXCLUSIVE;
         if info.sharing_mode == gpu::QueueSharingMode::Concurrent
             && (self.device.transfer_queue_info.is_some()

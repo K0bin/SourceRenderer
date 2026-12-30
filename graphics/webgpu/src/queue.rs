@@ -45,7 +45,7 @@ impl gpu::Queue<WebGPUBackend> for WebGPUQueue {
             assert!(is_ready);
 
             let mut array =
-                SmallVec::<[GpuCommandBuffer; 1]>::with_capacity(submission.command_buffers.len());
+                SmallVec::<GpuCommandBuffer, 1>::with_capacity(submission.command_buffers.len());
             for cmd_buffer in submission.command_buffers.iter() {
                 array.push(cmd_buffer.handle().clone());
             }

@@ -582,7 +582,7 @@ impl AssetIntegrator {
         let mesh_handle = asset_manager.get_or_reserve_handle(&model.mesh_path, AssetType::Mesh);
 
         let mut renderer_materials =
-            SmallVec::<[MaterialHandle; 16]>::with_capacity(model.material_paths.len());
+            SmallVec::<MaterialHandle, 16>::with_capacity(model.material_paths.len());
         for material_path in &model.material_paths {
             let material_handle =
                 asset_manager.get_or_reserve_handle(material_path, AssetType::Material);
@@ -622,9 +622,9 @@ impl AssetIntegrator {
     pub(super) fn flush(
         &self,
         shader_manager: &ShaderManager,
-    ) -> SmallVec<[RendererAssetWithHandle; 2]> {
-        let mut retained_delayed_assets = SmallVec::<[DelayedAsset; 2]>::new();
-        let mut ready_delayed_assets = SmallVec::<[RendererAssetWithHandle; 2]>::new();
+    ) -> SmallVec<RendererAssetWithHandle, 2> {
+        let mut retained_delayed_assets = SmallVec::<DelayedAsset, 2>::new();
+        let mut ready_delayed_assets = SmallVec::<RendererAssetWithHandle, 2>::new();
         {
             let mut queue = self.asset_queue.lock().unwrap();
             for delayed_asset in queue.drain(..) {

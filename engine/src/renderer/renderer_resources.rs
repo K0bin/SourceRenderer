@@ -79,7 +79,7 @@ impl BufferAccessor<'_> {
 }
 
 pub struct TextureAccessor<'a> {
-    _subresources: SmallVec<[ResourceViewType<'a, TrackedTextureSubresource>; 1]>,
+    _subresources: SmallVec<ResourceViewType<'a, TrackedTextureSubresource>, 1>,
     texture: &'a Arc<Texture>,
     view: Option<Arc<TextureView>>,
 }
@@ -357,7 +357,7 @@ impl RendererResources {
             layout = TextureLayout::General;
         }
 
-        let mut subresources: SmallVec<[ResourceViewType<TrackedTextureSubresource>; 1]> = SmallVec::new();
+        let mut subresources: SmallVec<ResourceViewType<TrackedTextureSubresource>, 1> = SmallVec::new();
         let total_mip_level_count = texture.texture.info().mip_levels;
         for array_index in range.base_array_layer..range.base_array_layer + range.array_layer_length
         {

@@ -52,7 +52,7 @@ pub(crate) struct VkDescriptorSetEntryInfo {
 pub(crate) struct VkDescriptorSetLayout {
     pub device: Arc<RawVkDevice>,
     layout: vk::DescriptorSetLayout,
-    binding_infos: SmallVec<[Option<VkDescriptorSetEntryInfo>; DEFAULT_PER_SET_PREALLOCATED_SIZE]>,
+    binding_infos: SmallVec<Option<VkDescriptorSetEntryInfo>, DEFAULT_PER_SET_PREALLOCATED_SIZE>,
     is_empty: bool,
     max_used_binding: u32,
 }
@@ -66,7 +66,7 @@ impl VkDescriptorSetLayout {
         let mut vk_bindings: Vec<vk::DescriptorSetLayoutBinding> = Vec::new();
         let mut vk_binding_flags: Vec<vk::DescriptorBindingFlags> = Vec::new();
         let mut binding_infos: SmallVec<
-            [Option<VkDescriptorSetEntryInfo>; DEFAULT_PER_SET_PREALLOCATED_SIZE],
+            Option<VkDescriptorSetEntryInfo>, DEFAULT_PER_SET_PREALLOCATED_SIZE,
         > = SmallVec::with_capacity(bindings.len());
 
         let mut max_used_binding = 0u32;
@@ -257,7 +257,7 @@ pub(crate) struct VkDescriptorSet {
     pool: Arc<VkDescriptorPool>,
     layout: Arc<VkDescriptorSetLayout>,
     is_transient: bool,
-    bindings: SmallVec<[VkBoundResource; DEFAULT_PER_SET_PREALLOCATED_SIZE]>,
+    bindings: SmallVec<VkBoundResource, DEFAULT_PER_SET_PREALLOCATED_SIZE>,
     device: Arc<RawVkDevice>,
 }
 
@@ -284,7 +284,7 @@ impl VkDescriptorSet {
             .unwrap();
 
         let mut stored_bindings =
-            SmallVec::<[VkBoundResource; DEFAULT_PER_SET_PREALLOCATED_SIZE]>::default();
+            SmallVec::<VkBoundResource, DEFAULT_PER_SET_PREALLOCATED_SIZE>::default();
         let mut image_write_count = 0usize;
         let mut buffer_write_count = 0usize;
         for binding in bindings {
@@ -315,18 +315,18 @@ impl VkDescriptorSet {
             stored_bindings.push(stored);
         }
 
-        let mut writes: SmallVec<[vk::WriteDescriptorSet; DEFAULT_PER_SET_PREALLOCATED_SIZE]> =
+        let mut writes: SmallVec<vk::WriteDescriptorSet, DEFAULT_PER_SET_PREALLOCATED_SIZE> =
             SmallVec::with_capacity(bindings.len());
         let mut image_writes: SmallVec<
-            [vk::DescriptorImageInfo; DEFAULT_PER_SET_PREALLOCATED_SIZE],
+            vk::DescriptorImageInfo, DEFAULT_PER_SET_PREALLOCATED_SIZE,
         > = SmallVec::with_capacity(image_write_count);
         let mut buffer_writes: SmallVec<
-            [vk::DescriptorBufferInfo; DEFAULT_PER_SET_PREALLOCATED_SIZE],
+            vk::DescriptorBufferInfo, DEFAULT_PER_SET_PREALLOCATED_SIZE,
         > = SmallVec::with_capacity(buffer_write_count);
-        let mut acceleration_structures: SmallVec<[vk::AccelerationStructureKHR; 2]> =
+        let mut acceleration_structures: SmallVec<vk::AccelerationStructureKHR, 2> =
             Default::default();
         let mut acceleration_structure_writes: SmallVec<
-            [vk::WriteDescriptorSetAccelerationStructureKHR; 2],
+            vk::WriteDescriptorSetAccelerationStructureKHR, 2,
         > = Default::default();
 
         let initial_writes_ptr = writes.as_ptr();
@@ -737,13 +737,13 @@ pub(crate) struct VkTextureBindingInfo {
 pub(crate) enum VkBoundResource {
     None,
     UniformBuffer(VkBufferBindingInfo),
-    UniformBufferArray(SmallVec<[VkBufferBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    UniformBufferArray(SmallVec<VkBufferBindingInfo, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     StorageBuffer(VkBufferBindingInfo),
-    StorageBufferArray(SmallVec<[VkBufferBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    StorageBufferArray(SmallVec<VkBufferBindingInfo, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     StorageTexture(VkTextureBindingInfo),
-    StorageTextureArray(SmallVec<[VkTextureBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    StorageTextureArray(SmallVec<VkTextureBindingInfo, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     SampledTexture(VkTextureBindingInfo),
-    SampledTextureArray(SmallVec<[VkTextureBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    SampledTextureArray(SmallVec<VkTextureBindingInfo, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     Sampler(vk::Sampler),
     AccelerationStructure(vk::AccelerationStructureKHR),
 }
@@ -1062,7 +1062,7 @@ impl PartialEq<VkBoundResource> for VkBoundResourceRef<'_> {
 
 pub(crate) struct VkDescriptorSetBinding {
     pub(crate) set: Arc<VkDescriptorSet>,
-    pub(crate) dynamic_offsets: SmallVec<[u32; 4]>,
+    pub(crate) dynamic_offsets: SmallVec<u32, 4>,
 }
 
 struct VkDescriptorSetCacheEntry {

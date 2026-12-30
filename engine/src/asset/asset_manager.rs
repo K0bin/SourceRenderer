@@ -3,8 +3,6 @@ use crossbeam_channel::{Receiver, Sender, unbounded};
 use futures_io::{AsyncRead, AsyncSeek};
 use futures_lite::io::{AsyncSeekExt, Cursor};
 use io_util::ReadEntireSeekableFileAsync as _;
-use smallvec::smallvec;
-use sourcerenderer_core::Vec4;
 use sourcerenderer_core::platform::{IOMaybeSend, PlatformFile};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -13,6 +11,7 @@ use std::io::{Result as IOResult, SeekFrom};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use smallvec::SmallVec;
 use strum::VariantArray as _;
 
 use super::{
@@ -353,7 +352,7 @@ impl AssetManager {
             path,
             AssetData::Texture(TextureData {
                 info: info.clone(),
-                data: smallvec![texture_data],
+                data: SmallVec::from([texture_data]),
             }),
             AssetLoadPriority::Normal,
         )

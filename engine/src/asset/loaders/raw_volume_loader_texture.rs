@@ -126,9 +126,9 @@ impl AssetLoader for RawVolumeLoaderTexture {
             spacing,
         );
 
-        let mut data = SmallVec::<[Vec<f16>; 1]>::new();
-        let mut data_min = SmallVec::<[Vec<f16>; 1]>::new();
-        let mut data_max = SmallVec::<[Vec<f16>; 1]>::new();
+        let mut data = SmallVec::<Vec<f16>, 1>::new();
+        let mut data_min = SmallVec::<Vec<f16>, 1>::new();
+        let mut data_max = SmallVec::<Vec<f16>, 1>::new();
 
         // Data is stored as unsigned shorts, we need halves.
         for val in &mut src_data {
@@ -264,9 +264,9 @@ float inverseLerp(float a, float b, float v) {
 
         // Done, push the data back to the asset manager
 
-        let mut mips_boxed = SmallVec::<[BoxBytes; 4]>::new();
-        let mut mips_boxed_min = SmallVec::<[BoxBytes; 4]>::new();
-        let mut mips_boxed_max = SmallVec::<[BoxBytes; 4]>::new();
+        let mut mips_boxed = SmallVec::<BoxBytes, 4>::new();
+        let mut mips_boxed_min = SmallVec::<BoxBytes, 4>::new();
+        let mut mips_boxed_max = SmallVec::<BoxBytes, 4>::new();
         for mip_values in data {
             let mip_box = box_bytes_of(mip_values.into_boxed_slice());
             mips_boxed.push(mip_box);

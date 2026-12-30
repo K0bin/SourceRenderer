@@ -60,7 +60,7 @@ pub(crate) struct WebGPUBindGroupEntryInfo {
 
 pub struct WebGPUBindGroupLayout {
     bind_group_layout: GpuBindGroupLayout,
-    binding_infos: SmallVec<[Option<WebGPUBindGroupEntryInfo>; DEFAULT_PER_SET_PREALLOCATED_SIZE]>,
+    binding_infos: SmallVec<Option<WebGPUBindGroupEntryInfo>, DEFAULT_PER_SET_PREALLOCATED_SIZE>,
     is_empty: bool,
     max_used_binding: u32,
     _p: PhantomData<*const std::ffi::c_void>,
@@ -78,11 +78,11 @@ fn sampling_type_to_webgpu(sampling_type: gpu::SamplingType) -> GpuTextureSample
 impl WebGPUBindGroupLayout {
     pub fn new(bindings: &[WebGPUBindGroupEntryInfo], device: &GpuDevice) -> Result<Self, ()> {
         let mut binding_infos: SmallVec<
-            [Option<WebGPUBindGroupEntryInfo>; DEFAULT_PER_SET_PREALLOCATED_SIZE],
+            Option<WebGPUBindGroupEntryInfo>, DEFAULT_PER_SET_PREALLOCATED_SIZE,
         > = SmallVec::new();
         binding_infos.resize(WEBGPU_BIND_COUNT_PER_SET as usize, None);
 
-        let mut entries = SmallVec::<[GpuBindGroupLayoutEntry; 2]>::with_capacity(bindings.len());
+        let mut entries = SmallVec::<GpuBindGroupLayoutEntry, 2>::with_capacity(bindings.len());
 
         let mut max_used_binding = 0u32;
 
@@ -249,7 +249,7 @@ pub struct WebGPUBindGroup {
     bind_group: GpuBindGroup,
     layout: Rc<WebGPUBindGroupLayout>,
     is_transient: bool,
-    bindings: SmallVec<[WebGPUBoundResource; DEFAULT_PER_SET_PREALLOCATED_SIZE]>,
+    bindings: SmallVec<WebGPUBoundResource, DEFAULT_PER_SET_PREALLOCATED_SIZE>,
     _p: PhantomData<*const std::ffi::c_void>,
 }
 
@@ -263,9 +263,9 @@ impl WebGPUBindGroup {
     where
         WebGPUBoundResource: From<&'a T>,
     {
-        let mut entries = SmallVec::<[GpuBindGroupEntry; 4]>::new();
+        let mut entries = SmallVec::<GpuBindGroupEntry, 4>::new();
         let mut stored_bindings =
-            SmallVec::<[WebGPUBoundResource; DEFAULT_PER_SET_PREALLOCATED_SIZE]>::new();
+            SmallVec::<WebGPUBoundResource, DEFAULT_PER_SET_PREALLOCATED_SIZE>::new();
 
         for (index, binding_ref) in bindings.iter().enumerate() {
             let binding: WebGPUBoundResource = binding_ref.into();
@@ -456,13 +456,13 @@ impl Deref for WebGPUHashableSampler {
 pub(crate) enum WebGPUBoundResource {
     None,
     UniformBuffer(WebGPUBufferBindingInfo),
-    UniformBufferArray(SmallVec<[WebGPUBufferBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    UniformBufferArray(SmallVec<WebGPUBufferBindingInfo, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     StorageBuffer(WebGPUBufferBindingInfo),
-    StorageBufferArray(SmallVec<[WebGPUBufferBindingInfo; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    StorageBufferArray(SmallVec<WebGPUBufferBindingInfo, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     StorageTexture(WebGPUHashableTextureView),
-    StorageTextureArray(SmallVec<[WebGPUHashableTextureView; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    StorageTextureArray(SmallVec<WebGPUHashableTextureView, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     SampledTexture(WebGPUHashableTextureView),
-    SampledTextureArray(SmallVec<[WebGPUHashableTextureView; DEFAULT_DESCRIPTOR_ARRAY_SIZE]>),
+    SampledTextureArray(SmallVec<WebGPUHashableTextureView, DEFAULT_DESCRIPTOR_ARRAY_SIZE>),
     Sampler(WebGPUHashableSampler),
 }
 
@@ -806,7 +806,7 @@ impl BindingCompare<Option<&WebGPUBoundResourceRefInternal<'_>>> for WebGPUBound
 
 pub(crate) struct WebGPUBindGroupBinding {
     pub(crate) set: Rc<WebGPUBindGroup>,
-    pub(crate) dynamic_offsets: SmallVec<[u64; 4]>,
+    pub(crate) dynamic_offsets: SmallVec<u64, 4>,
 }
 
 struct WebGPUBindGroupCacheEntry {

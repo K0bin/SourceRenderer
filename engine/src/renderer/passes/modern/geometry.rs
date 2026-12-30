@@ -377,14 +377,14 @@ impl GeometryPass {
             directional_light_count: scene.directional_lights().len() as u32,
             ..Zeroable::zeroed()
         };
-        let mut point_lights = SmallVec::<[PointLight; 16]>::new();
+        let mut point_lights = SmallVec::<PointLight, 16>::new();
         for point_light in scene.point_lights() {
             point_lights.push(PointLight {
                 position: point_light.position,
                 intensity: point_light.intensity,
             });
         }
-        let mut directional_lights = SmallVec::<[DirectionalLight; 16]>::new();
+        let mut directional_lights = SmallVec::<DirectionalLight, 16>::new();
         for directional_light in scene.directional_lights() {
             directional_lights.push(DirectionalLight {
                 direction: directional_light.direction,

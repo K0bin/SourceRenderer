@@ -252,14 +252,14 @@ impl VkAccelerationStructure {
         };
 
         let mut geometries =
-            SmallVec::<[*const vk::AccelerationStructureGeometryKHR; 16]>::with_capacity(
+            SmallVec::<*const vk::AccelerationStructureGeometryKHR, 16>::with_capacity(
                 info.mesh_parts.len(),
             );
         let mut range_infos =
-            SmallVec::<[vk::AccelerationStructureBuildRangeInfoKHR; 16]>::with_capacity(
+            SmallVec::<vk::AccelerationStructureBuildRangeInfoKHR, 16>::with_capacity(
                 info.mesh_parts.len(),
             );
-        let mut max_primitive_counts = SmallVec::<[u32; 16]>::with_capacity(info.mesh_parts.len());
+        let mut max_primitive_counts = SmallVec::<u32, 16>::with_capacity(info.mesh_parts.len());
         for part in info.mesh_parts.iter() {
             geometries.push(&geometry as *const vk::AccelerationStructureGeometryKHR);
             range_infos.push(vk::AccelerationStructureBuildRangeInfoKHR {
@@ -387,11 +387,11 @@ impl VkAccelerationStructure {
         };
 
         let mut geometries =
-            SmallVec::<[*const vk::AccelerationStructureGeometryKHR; 16]>::with_capacity(
+            SmallVec::<*const vk::AccelerationStructureGeometryKHR, 16>::with_capacity(
                 info.mesh_parts.len(),
             );
         let mut range_infos =
-            SmallVec::<[vk::AccelerationStructureBuildRangeInfoKHR; 16]>::with_capacity(
+            SmallVec::<vk::AccelerationStructureBuildRangeInfoKHR, 16>::with_capacity(
                 info.mesh_parts.len(),
             );
         for part in info.mesh_parts.iter() {

@@ -12,7 +12,7 @@ crossbeam-queue = "0.3"
 crossbeam-deque = "0.8"
 crossbeam-utils = "0.8"
 num_cpus = "1.17"
-smallvec = { version = "1.16", features = ["union", "const_generics", "const_new"] }
+smallvec = "2.0"
 serde = { version = "1.0", features = ["derive"] }
 futures-io = "0.3"
 half = { version = "2.7", features = ["bytemuck"] }

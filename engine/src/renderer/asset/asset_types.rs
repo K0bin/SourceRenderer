@@ -104,13 +104,13 @@ impl RendererMaterial {
 
 pub struct RendererModel {
     mesh: MeshHandle,
-    materials: SmallVec<[MaterialHandle; 16]>,
+    materials: SmallVec<MaterialHandle, 16>,
 }
 
 impl RendererModel {
-    pub fn new(mesh: MeshHandle, materials: SmallVec<[MaterialHandle; 16]>) -> Self {
+    pub fn new(mesh: MeshHandle, materials: SmallVec<MaterialHandle, 16>) -> Self {
         Self {
-            mesh: mesh,
+            mesh,
             materials,
         }
     }

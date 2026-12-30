@@ -607,7 +607,7 @@ impl GeometryPass {
             HistoryResourceEntry::Current,
         );
 
-        let mut slices: SmallVec<[(String, BufferAccessor); 4]> =
+        let mut slices: SmallVec<(String, BufferAccessor), 4> =
             SmallVec::with_capacity(params.scene.scene.volume_mesh_instances().len());
         if !use_mesh_shader {
             for drawable in params.scene.scene.volume_mesh_instances() {
@@ -756,7 +756,7 @@ impl GeometryPass {
 
         // Geometry 2 - Non overlapping
 
-        let mut transparent_drawables: SmallVec<[RendererVolumeDrawable; 2]> = params
+        let mut transparent_drawables: SmallVec<RendererVolumeDrawable, 2> = params
             .scene
             .scene
             .volume_mesh_instances()

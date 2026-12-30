@@ -51,7 +51,7 @@ pub(crate) fn begin_render_pass(
     command_buffer: vk::CommandBuffer,
     render_pass: &gpu::RenderPassBeginInfo<VkBackend>,
 ) {
-    let color_attachments: SmallVec<[vk::RenderingAttachmentInfo; 8]> = render_pass
+    let color_attachments: SmallVec<vk::RenderingAttachmentInfo, 8> = render_pass
         .render_targets
         .iter()
         .map(|rt| render_target_to_rendering_attachment_info(rt))

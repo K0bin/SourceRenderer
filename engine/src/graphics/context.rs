@@ -15,14 +15,14 @@ pub struct GraphicsContext {
     memory_allocator: Arc<MemoryAllocator>,
     current_frame: u64,
     completed_frame: u64,
-    frame_finished_counter_values: [SmallVec<[QueueFenceValue; 3]>; FRAME_COUNT],
+    frame_finished_counter_values: [SmallVec<QueueFenceValue, 3>; FRAME_COUNT],
     thread_frames: ManuallyDrop<ThreadLocal<ThreadFrames>>,
     prerendered_frames: u32,
     destroyer: ManuallyDrop<Arc<DeferredDestroyer>>,
     global_buffer_allocator: Arc<BufferAllocator>,
 }
 
-struct ThreadFrames(SmallVec<[FrameContext; FRAME_COUNT]>);
+struct ThreadFrames(SmallVec<FrameContext, FRAME_COUNT>);
 
 pub struct FrameContext {
     command_pool: Arc<AtomicRefCell<CommandPool>>,
@@ -58,7 +58,7 @@ impl GraphicsContext {
         prerendered_frames: u32,
     ) -> ThreadFrames {
         let mut frames =
-            SmallVec::<[FrameContext; FRAME_COUNT]>::with_capacity(prerendered_frames as usize);
+            SmallVec::<FrameContext, FRAME_COUNT>::with_capacity(prerendered_frames as usize);
         for i in 0..prerendered_frames {
             frames.push(FrameContext::new(
                 device,
@@ -117,7 +117,7 @@ impl GraphicsContext {
     pub fn end_frame(&mut self) {
         assert_eq!(self.current_frame, self.completed_frame + 1);
 
-        let mut fences = SmallVec::<[QueueFenceValue; 3]>::new();
+        let mut fences = SmallVec::<QueueFenceValue, 3>::new();
         fences.push((
             QueueType::Graphics,
             self.device.submitted_queue_counter(QueueType::Graphics),
@@ -145,8 +145,8 @@ impl GraphicsContext {
         wait_for_graphics: Option<u64>,
         wait_for_compute: Option<u64>,
         wait_for_transfer: Option<u64>,
-    ) -> SmallVec<[QueueFenceValue; 2]> {
-        let mut wait_fences: SmallVec<[QueueFenceValue; 2]> = SmallVec::new();
+    ) -> SmallVec<QueueFenceValue, 2> {
+        let mut wait_fences: SmallVec<QueueFenceValue, 2> = SmallVec::new();
         if let Some(wait) = wait_for_graphics {
             if submit_queue == QueueType::Graphics {
                 panic!(

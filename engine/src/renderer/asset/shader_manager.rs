@@ -90,8 +90,8 @@ impl Into<AssetHandle> for GraphicsPipelineHandle {
 
 #[derive(Debug, Hash, Eq, PartialEq, Clone)]
 pub(super) struct StoredVertexLayoutInfo {
-    pub(super) shader_inputs: SmallVec<[ShaderInputElement; 4]>,
-    pub(super) input_assembler: SmallVec<[InputAssemblerElement; 4]>,
+    pub(super) shader_inputs: SmallVec<ShaderInputElement, 4>,
+    pub(super) input_assembler: SmallVec<InputAssemblerElement, 4>,
 }
 
 impl<'a> PartialEq<VertexLayoutInfo<'a>> for StoredVertexLayoutInfo {
@@ -106,7 +106,7 @@ pub(super) struct StoredBlendInfo {
     pub(super) alpha_to_coverage_enabled: bool,
     pub(super) logic_op_enabled: bool,
     pub(super) logic_op: LogicOp,
-    pub(super) attachments: SmallVec<[AttachmentBlendInfo; 4]>,
+    pub(super) attachments: SmallVec<AttachmentBlendInfo, 4>,
     pub(super) constants: [f32; 4],
 }
 
@@ -177,7 +177,7 @@ pub struct GraphicsCompileTask {
     depth_stencil: DepthStencilInfo,
     blend: StoredBlendInfo,
     primitive_type: PrimitiveType,
-    render_target_formats: SmallVec<[Format; 8]>,
+    render_target_formats: SmallVec<Format, 8>,
     depth_stencil_format: Format,
     handle: GraphicsPipelineHandle,
     is_async: bool,
@@ -416,7 +416,7 @@ pub struct MeshGraphicsCompileTask {
     rasterizer: RasterizerInfo,
     depth_stencil: DepthStencilInfo,
     blend: StoredBlendInfo,
-    render_target_formats: SmallVec<[Format; 8]>,
+    render_target_formats: SmallVec<Format, 8>,
     depth_stencil_format: Format,
     is_async: bool,
     handle: MeshGraphicsPipelineHandle,
@@ -680,9 +680,9 @@ pub struct RayTracingPipelineInfo<'a> {
 #[derive(Debug, Clone)]
 pub struct RayTracingCompileTask {
     ray_gen_shader: HandlePipelineShaderStage,
-    closest_hit_shaders: SmallVec<[HandlePipelineShaderStage; 4]>,
-    any_hit_shaders: SmallVec<[HandlePipelineShaderStage; 4]>,
-    miss_shaders: SmallVec<[HandlePipelineShaderStage; 1]>,
+    closest_hit_shaders: SmallVec<HandlePipelineShaderStage, 4>,
+    any_hit_shaders: SmallVec<HandlePipelineShaderStage, 4>,
+    miss_shaders: SmallVec<HandlePipelineShaderStage, 1>,
     is_async: bool,
     handle: RayTracingPipelineHandle,
 }
@@ -704,9 +704,9 @@ impl Into<AssetHandle> for RayTracingPipelineHandle {
 
 pub struct RayTracingShaders {
     ray_gen_shader: ArcPipelineShaderStage,
-    closest_hit_shaders: SmallVec<[ArcPipelineShaderStage; 4]>,
-    any_hit_shaders: SmallVec<[ArcPipelineShaderStage; 4]>,
-    miss_shaders: SmallVec<[ArcPipelineShaderStage; 4]>,
+    closest_hit_shaders: SmallVec<ArcPipelineShaderStage, 4>,
+    any_hit_shaders: SmallVec<ArcPipelineShaderStage, 4>,
+    miss_shaders: SmallVec<ArcPipelineShaderStage, 4>,
 }
 
 impl PipelineCompileTask for RayTracingCompileTask {
@@ -851,7 +851,7 @@ impl PipelineCompileTask for RayTracingCompileTask {
     }
 
     fn compile(&self, shaders: Self::TShaders, device: &Arc<Device>) -> Arc<Self::TPipeline> {
-        let closest_hit_shader_refs: SmallVec<[ActualPipelineShaderStage; 4]> = shaders
+        let closest_hit_shader_refs: SmallVec<ActualPipelineShaderStage, 4> = shaders
             .closest_hit_shaders
             .iter()
             .map(|s| ActualPipelineShaderStage {
@@ -859,7 +859,7 @@ impl PipelineCompileTask for RayTracingCompileTask {
                 spec_consts: &s.spec_consts,
             })
             .collect();
-        let any_hit_shader_refs: SmallVec<[ActualPipelineShaderStage; 4]> = shaders
+        let any_hit_shader_refs: SmallVec<ActualPipelineShaderStage, 4> = shaders
             .any_hit_shaders
             .iter()
             .map(|s| ActualPipelineShaderStage {
@@ -867,7 +867,7 @@ impl PipelineCompileTask for RayTracingCompileTask {
                 spec_consts: &s.spec_consts,
             })
             .collect();
-        let miss_shaders_refs: SmallVec<[ActualPipelineShaderStage; 1]> = shaders
+        let miss_shaders_refs: SmallVec<ActualPipelineShaderStage, 1> = shaders
             .miss_shaders
             .iter()
             .map(|s| ActualPipelineShaderStage {
@@ -1205,12 +1205,12 @@ impl ShaderManager {
         &self,
         assets_read: &RendererAssetsReadOnly,
         pipeline_type_manager: &Arc<PipelineTypeManager<T>>,
-    ) -> SmallVec<[T; 1]>
+    ) -> SmallVec<T, 1>
     where
         T: PipelineCompileTask + 'static,
     {
         // Go over all pipelines that can be compiled now.
-        let mut ready_handles = SmallVec::<[T::TPipelineHandle; 1]>::new();
+        let mut ready_handles = SmallVec::<T::TPipelineHandle, 1>::new();
         let mut remaining_compilations: crate::MutexGuard<'_, HashMap<T::TPipelineHandle, T>> =
             pipeline_type_manager.remaining_compilations.lock().unwrap();
         for (pipeline_handle, task) in remaining_compilations.iter() {
@@ -1219,7 +1219,7 @@ impl ShaderManager {
             }
         }
 
-        let ready_tasks: SmallVec<[T; 1]> = ready_handles
+        let ready_tasks: SmallVec<T, 1> = ready_handles
             .iter()
             .flat_map(|handle| remaining_compilations.remove(handle))
             .collect();
@@ -1252,7 +1252,7 @@ impl ShaderManager {
     #[allow(unused)]
     fn spawn_compile_task<T>(
         &self,
-        mut ready_tasks: SmallVec<[T; 1]>,
+        mut ready_tasks: SmallVec<T, 1>,
         assets: &RendererAssetsReadOnly,
         pipeline_type_manager: &Arc<PipelineTypeManager<T>>,
     ) where
@@ -1282,7 +1282,7 @@ impl ShaderManager {
     #[allow(unused)]
     fn spawn_local_compile_task<T>(
         &self,
-        mut ready_tasks: SmallVec<[T; 1]>,
+        mut ready_tasks: SmallVec<T, 1>,
         assets: &RendererAssetsReadOnly,
         pipeline_type_manager: &Arc<PipelineTypeManager<T>>,
     ) where
@@ -1370,8 +1370,8 @@ impl ShaderManager {
         count
     }
 
-    pub fn pull_finished_pipelines(&self) -> SmallVec<[RendererAssetWithHandle; 2]> {
-        let mut assets: SmallVec<[RendererAssetWithHandle; 2]> = SmallVec::new();
+    pub fn pull_finished_pipelines(&self) -> SmallVec<RendererAssetWithHandle, 2> {
+        let mut assets: SmallVec<RendererAssetWithHandle, 2> = SmallVec::new();
         {
             let mut guard = self.graphics.compiled_unpulled_pipelines.lock().unwrap();
             for (handle, task, pipeline) in guard.drain(..) {

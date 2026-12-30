@@ -29,7 +29,7 @@ pub struct VkBindlessInner {
 impl VkBindlessDescriptorSet {
     pub fn new(device: &Arc<RawVkDevice>) -> Self {
         let mut bindings =
-            SmallVec::<[VkDescriptorSetEntryInfo; gpu::PER_SET_BINDINGS as usize]>::new();
+            SmallVec::<VkDescriptorSetEntryInfo, { gpu::PER_SET_BINDINGS as usize }>::new();
         bindings.push(VkDescriptorSetEntryInfo {
             name: "bindless_textures".to_string(),
             shader_stage: device.supported_shader_stages,

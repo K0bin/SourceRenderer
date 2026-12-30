@@ -53,7 +53,7 @@ pub enum Barrier<'a> {
 
 pub struct BarrierBatch<'barrier_batch, 'cmd_buffer : 'barrier_batch> {
     cmd_buffer: &'barrier_batch mut CommandBuffer<'cmd_buffer>,
-    pending_barriers: SmallVec<[Barrier<'barrier_batch>; 4]>,
+    pending_barriers: SmallVec<Barrier<'barrier_batch>, 4>,
 }
 
 impl<'a, 'b : 'a> BarrierBatch<'a, 'b> {
@@ -462,7 +462,7 @@ impl<'a> CommandBuffer<'a> {
             || texture_layout == TextureLayout::GeneralReadOnly
             || texture_layout == TextureLayout::Storage);
 
-        let handles: SmallVec<[&active_gpu_backend::TextureView; 4]> =
+        let handles: SmallVec<&active_gpu_backend::TextureView, 4> =
             textures.iter().map(|texture| texture.handle()).collect();
 
         if !self.cares_about_texture_layout {
@@ -505,7 +505,7 @@ impl<'a> CommandBuffer<'a> {
         binding: u32,
         buffers: &[BufferArrayEntry],
     ) {
-        let buffers: SmallVec<[gpu::BufferArrayEntry<ActiveBackend>; 4]> = buffers
+        let buffers: SmallVec<gpu::BufferArrayEntry<ActiveBackend>, 4> = buffers
             .iter()
             .map(|b| {
                 let BufferHandleRef {
@@ -558,7 +558,7 @@ impl<'a> CommandBuffer<'a> {
         binding: u32,
         buffers: &[BufferArrayEntry],
     ) {
-        let buffers: SmallVec<[gpu::BufferArrayEntry<ActiveBackend>; 4]> = buffers
+        let buffers: SmallVec<gpu::BufferArrayEntry<ActiveBackend>, 4> = buffers
             .iter()
             .map(|b| {
                 let BufferHandleRef {
@@ -961,7 +961,7 @@ impl<'a> CommandBuffer<'a> {
             self.fat_barrier();
         }
 
-        let core_barriers: SmallVec<[active_gpu_backend::Barrier; 4]> = barriers
+        let core_barriers: SmallVec<active_gpu_backend::Barrier, 4> = barriers
             .iter()
             .map(|b| match b {
                 Barrier::TextureBarrier {
@@ -1054,7 +1054,7 @@ impl<'a> CommandBuffer<'a> {
             self.fat_barrier();
         }
 
-        let attachments: SmallVec<[active_gpu_backend::RenderTarget; 5]> = renderpass_info
+        let attachments: SmallVec<active_gpu_backend::RenderTarget, 5> = renderpass_info
             .render_targets
             .iter()
             .map(|a| {
@@ -1300,7 +1300,7 @@ impl<'a> CommandBuffer<'a> {
     ) -> Option<AccelerationStructure> {
         let frame = self.generation();
 
-        let core_instances: SmallVec<[active_gpu_backend::AccelerationStructureInstance; 16]> =
+        let core_instances: SmallVec<active_gpu_backend::AccelerationStructureInstance, 16> =
             info.instances
                 .iter()
                 .map(|i| gpu::AccelerationStructureInstance {

@@ -377,7 +377,7 @@ impl GeometryPass {
                             continue;
                         }
                         let mesh = mesh.unwrap();
-                        let materials: SmallVec<[&RendererMaterial; 8]> = model
+                        let materials: SmallVec<&RendererMaterial, 8> = model
                             .material_handles()
                             .iter()
                             .map(|handle| assets.get_material(*handle))

@@ -13,7 +13,7 @@ use super::*;
 
 pub struct Instance {
     instance: Arc<active_gpu_backend::Instance>,
-    adapters: SmallVec<[Adapter; 2]>,
+    adapters: SmallVec<Adapter, 2>,
 }
 
 impl Instance {

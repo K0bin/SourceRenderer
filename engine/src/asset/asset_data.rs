@@ -17,7 +17,7 @@ pub struct MeshRange {
 
 pub struct TextureData {
     pub info: TextureInfo,
-    pub data: SmallVec<[BoxBytes; 4]>,
+    pub data: SmallVec<BoxBytes, 4>,
 }
 
 pub struct MeshData {

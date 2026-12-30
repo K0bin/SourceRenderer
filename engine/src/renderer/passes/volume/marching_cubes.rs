@@ -6,8 +6,8 @@ use crate::renderer::render_path::RenderPassParameters;
 use crate::renderer::renderer_resources::{BufferAccessor, HistoryResourceEntry, RendererResources};
 use bevy_ecs::entity::Entity;
 use bytemuck::{Pod, Zeroable};
-use smallvec::{smallvec, SmallVec};
-use sourcerenderer_core::{Vec3, Vec3UI, Vec4UI};
+use smallvec::SmallVec;
+use sourcerenderer_core::{Vec3UI, Vec4UI};
 use sourcerenderer_core::gpu::SpecConstValue;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -83,7 +83,7 @@ struct Dispatch {
 
 struct Batch<'a> {
     dispatch: Dispatch,
-    drawables: SmallVec<[&'a RendererVolumeDrawable; 2]>,
+    drawables: SmallVec<&'a RendererVolumeDrawable, 2>,
 }
 
 impl MarchingCubesPass {
@@ -839,9 +839,9 @@ impl MarchingCubesPass {
 
     fn build_batches<'a>(&self,
                      pass_params: &RenderPassParameters<'a>)
-    ->  SmallVec<[Batch<'a>; 2]> {
+    ->  SmallVec<Batch<'a>, 2> {
         let mut batches:
-            SmallVec<[Batch; 2]> = SmallVec::new();
+            SmallVec<Batch, 2> = SmallVec::new();
         for d in pass_params.scene.scene.volume_mesh_instances() {
             let dispatch = Dispatch {
                 handle: d.volume_texture,
@@ -857,7 +857,7 @@ impl MarchingCubesPass {
                 }
             }
             if !appended {
-                batches.push(Batch { dispatch, drawables: smallvec![d] });
+                batches.push(Batch { dispatch, drawables: SmallVec::from([d]) });
             }
         }
         batches
@@ -1024,7 +1024,7 @@ impl MarchingCubesPass {
         // Culling pass
 
         // Access all of them here to batch barriers
-        let mut buffer_slices: SmallVec<[(String, BufferAccessor); 2]> =
+        let mut buffer_slices: SmallVec<(String, BufferAccessor), 2> =
             SmallVec::with_capacity(pass_params.scene.scene.volume_mesh_instances().len());
 
         if options.culling {
@@ -1170,8 +1170,8 @@ impl MarchingCubesPass {
             return;
         }
 
-        let mut batch_buffer_slices = SmallVec::<[&BufferAccessor; 4]>::new();
-        let mut thresholds = SmallVec::<[ThresholdAndCut; 4]>::new();
+        let mut batch_buffer_slices = SmallVec::<&BufferAccessor, 4>::new();
+        let mut thresholds = SmallVec::<ThresholdAndCut, 4>::new();
 
         if !use_mesh_shader {
             // Find the buffer for the entire dispatch
@@ -1222,7 +1222,7 @@ impl MarchingCubesPass {
             texture_name, batch.dispatch.lod
         ));
 
-        let entries: SmallVec<[BufferArrayEntry; 2]> = batch_buffer_slices
+        let entries: SmallVec<BufferArrayEntry, 2> = batch_buffer_slices
             .iter()
             .map(|slice| BufferArrayEntry {
                 buffer: slice.buffer_ref(),
@@ -1334,8 +1334,8 @@ impl MarchingCubesPass {
             lod_extent.z = (texture_info.depth >> batch.dispatch.lod).max(1);
         }
 
-        let mut batch_buffer_slices = SmallVec::<[&BufferAccessor; 4]>::new();
-        let mut thresholds = SmallVec::<[ThresholdAndCut; 4]>::new();
+        let mut batch_buffer_slices = SmallVec::<&BufferAccessor, 4>::new();
+        let mut thresholds = SmallVec::<ThresholdAndCut, 4>::new();
 
         let culling_name = Self::culling_dispatch_buffer_name(batch.dispatch.handle, batch.dispatch.lod, batch.dispatch.as_cubes);
         let culling_indirect_slice = buffer_slices.iter().find_map(|(name, slice)| if name == &culling_name { Some(slice) } else { None }).unwrap();
@@ -1371,7 +1371,7 @@ impl MarchingCubesPass {
             texture_name, batch.dispatch.lod
         ));
 
-        let entries: SmallVec<[BufferArrayEntry; 2]> = batch_buffer_slices
+        let entries: SmallVec<BufferArrayEntry, 2> = batch_buffer_slices
             .iter()
             .map(|slice| BufferArrayEntry {
                 buffer: slice.buffer_ref(),

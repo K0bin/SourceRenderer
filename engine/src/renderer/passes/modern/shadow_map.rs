@@ -26,7 +26,7 @@ pub struct ShadowMapPass {
     pipeline: GraphicsPipelineHandle,
     draw_prep_pipeline: ComputePipelineHandle,
     shadow_map_res: u32,
-    cascades: SmallVec<[ShadowMapCascade; 5]>,
+    cascades: SmallVec<ShadowMapCascade, 5>,
 }
 
 #[derive(Debug, Default)]
@@ -142,7 +142,7 @@ impl ShadowMapPass {
         );
 
         let mut cascades =
-            SmallVec::<[ShadowMapCascade; 5]>::with_capacity(cascades_count as usize);
+            SmallVec::<ShadowMapCascade, 5>::with_capacity(cascades_count as usize);
         cascades.resize_with(cascades_count as usize, || ShadowMapCascade::default());
 
         Self {

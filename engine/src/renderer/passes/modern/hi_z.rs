@@ -167,7 +167,7 @@ impl HierarchicalZPass {
             BarrierAccess::STORAGE_READ | BarrierAccess::STORAGE_WRITE,
             HistoryResourceEntry::Current,
         );
-        let mut dst_texture_views = SmallVec::<[Arc<TextureView>; 12]>::new();
+        let mut dst_texture_views = SmallVec::<Arc<TextureView>, 12>::new();
         for i in 1..mips {
             dst_texture_views.push(
                 pass_params
@@ -194,7 +194,7 @@ impl HierarchicalZPass {
         }
         std::mem::drop(batch);
 
-        let mut texture_refs = SmallVec::<[&TextureView; 12]>::new();
+        let mut texture_refs = SmallVec::<&TextureView, 12>::new();
         for i in 0..(mips - 1) as usize {
             texture_refs.push(&dst_texture_views[i]);
         }

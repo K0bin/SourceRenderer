@@ -1,7 +1,7 @@
 use super::gpu::Queue as GPUQueue;
 use super::*;
 use crate::{Mutex, MutexGuard};
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::ops::Range;
@@ -21,11 +21,11 @@ impl FinishedCommandBuffer {
 }
 
 struct StoredQueueSubmission {
-    command_buffers: SmallVec<[FinishedCommandBuffer; 4]>,
+    command_buffers: SmallVec<FinishedCommandBuffer, 4>,
     signal_swapchain: Option<(SharedSwapchain, Arc<Backbuffer>)>,
     wait_swapchain: Option<(SharedSwapchain, Arc<Backbuffer>)>,
-    signal_fences: SmallVec<[SharedFenceValuePair; 4]>,
-    wait_fences: SmallVec<[SharedFenceValuePair; 4]>,
+    signal_fences: SmallVec<SharedFenceValuePair, 4>,
+    wait_fences: SmallVec<SharedFenceValuePair, 4>,
 }
 
 pub struct QueueSubmission<'a> {
@@ -102,7 +102,7 @@ impl Queue {
         }
 
         self.inner.push_back(StoredQueueSubmission {
-            command_buffers: smallvec![command_buffer],
+            command_buffers: SmallVec::from([command_buffer]),
             signal_fences: SmallVec::new(),
             wait_fences: SmallVec::new(),
             signal_swapchain: None,
@@ -130,9 +130,9 @@ impl Queue {
         }
 
         self.inner.push_back(StoredQueueSubmission {
-            command_buffers: smallvec![],
-            signal_fences: smallvec![fence_value],
-            wait_fences: smallvec![],
+            command_buffers: SmallVec::new(),
+            signal_fences: SmallVec::from([fence_value]),
+            wait_fences: SmallVec::new(),
             signal_swapchain: None,
             wait_swapchain: None,
         });
@@ -152,9 +152,9 @@ impl Queue {
         };
 
         self.inner.push_back(StoredQueueSubmission {
-            command_buffers: smallvec![],
-            signal_fences: smallvec![],
-            wait_fences: smallvec![fence_value],
+            command_buffers: SmallVec::new(),
+            signal_fences: SmallVec::new(),
+            wait_fences: SmallVec::from([fence_value]),
             signal_swapchain: None,
             wait_swapchain: None,
         });
@@ -166,9 +166,9 @@ impl Queue {
         backbuffer: &Arc<Backbuffer>,
     ) {
         self.inner.push_back(StoredQueueSubmission {
-            command_buffers: smallvec![],
-            signal_fences: smallvec![],
-            wait_fences: smallvec![],
+            command_buffers: SmallVec::new(),
+            signal_fences: SmallVec::new(),
+            wait_fences: SmallVec::new(),
             signal_swapchain: None,
             wait_swapchain: Some((swapchain.clone(), backbuffer.clone())),
         });
@@ -187,9 +187,9 @@ impl Queue {
         }
 
         self.inner.push_back(StoredQueueSubmission {
-            command_buffers: smallvec![],
-            signal_fences: smallvec![],
-            wait_fences: smallvec![],
+            command_buffers: SmallVec::new(),
+            signal_fences: SmallVec::new(),
+            wait_fences: SmallVec::new(),
             signal_swapchain: Some((swapchain.clone(), backbuffer.clone())),
             wait_swapchain: None,
         });
@@ -215,18 +215,18 @@ impl Queue {
         }
 
         let mut cmd_buffer_refs =
-            SmallVec::<[&active_gpu_backend::CommandBuffer; 2]>::with_capacity(self.inner.len());
-        let mut cmd_buffer_ranges = SmallVec::<[Range<usize>; 2]>::with_capacity(self.inner.len());
+            SmallVec::<&active_gpu_backend::CommandBuffer, 2>::with_capacity(self.inner.len());
+        let mut cmd_buffer_ranges = SmallVec::<Range<usize>, 2>::with_capacity(self.inner.len());
 
         let mut swapchain_guards =
-            SmallVec::<[MutexGuard<super::Swapchain>; 2]>::with_capacity(self.inner.len());
+            SmallVec::<MutexGuard<super::Swapchain>, 2>::with_capacity(self.inner.len());
         let mut swapchain_guard_indices = SmallVec::<
-            [Option<(usize, &active_gpu_backend::Backbuffer)>; 2],
+            Option<(usize, &active_gpu_backend::Backbuffer)>, 2,
         >::with_capacity(self.inner.len() * 2);
-        let mut fence_refs = SmallVec::<[active_gpu_backend::FenceValuePairRef; 2]>::with_capacity(
+        let mut fence_refs = SmallVec::<active_gpu_backend::FenceValuePairRef, 2>::with_capacity(
             self.inner.len() * 2,
         );
-        let mut fence_ranges = SmallVec::<[Range<usize>; 2]>::with_capacity(self.inner.len() * 2);
+        let mut fence_ranges = SmallVec::<Range<usize>, 2>::with_capacity(self.inner.len() * 2);
         for submission in self.inner.iter() {
             let cmd_buffer_start = cmd_buffer_refs.len();
             for cmd_buffer in &submission.command_buffers {
@@ -256,7 +256,7 @@ impl Queue {
         }
 
         let mut gpu_submissions =
-            SmallVec::<[active_gpu_backend::Submission; 2]>::with_capacity(self.inner.len());
+            SmallVec::<active_gpu_backend::Submission, 2>::with_capacity(self.inner.len());
         for submission in self.inner.iter() {
             if let Some((swapchain, backbuffer)) = submission.wait_swapchain.as_ref() {
                 let index = match swapchain.try_lock() {

@@ -23,7 +23,7 @@ pub struct VkShader {
     shader_module: vk::ShaderModule,
     device: Arc<RawVkDevice>,
     descriptor_set_bindings:
-        [SmallVec<[VkDescriptorSetEntryInfo; 8]>; gpu::NON_BINDLESS_SET_COUNT as usize],
+        [SmallVec<VkDescriptorSetEntryInfo, 8>; gpu::NON_BINDLESS_SET_COUNT as usize],
     push_constants_range: Option<vk::PushConstantRange>,
     uses_bindless_texture_set: bool,
 }
@@ -55,7 +55,7 @@ impl VkShader {
         };
         let vk_device = &device.device;
         let shader_module = unsafe { vk_device.create_shader_module(&create_info, None).unwrap() };
-        let mut sets: [SmallVec<[VkDescriptorSetEntryInfo; 8]>;
+        let mut sets: [SmallVec<VkDescriptorSetEntryInfo, 8>;
             gpu::NON_BINDLESS_SET_COUNT as usize] = Default::default();
         let vk_shader_stage = shader_type_to_vk(shader.shader_type);
 
@@ -399,7 +399,7 @@ fn add_bindless_set_if_used(
     }
 
     let mut bindless_bindings =
-        SmallVec::<[VkDescriptorSetEntryInfo; gpu::PER_SET_BINDINGS as usize]>::new();
+        SmallVec::<VkDescriptorSetEntryInfo, { gpu::PER_SET_BINDINGS as usize }>::new();
     bindless_bindings.push(VkDescriptorSetEntryInfo {
         name: "bindless_textures".to_string(),
         shader_stage: device.supported_shader_stages,
@@ -669,7 +669,7 @@ impl VkPipeline {
             ..Default::default()
         };
 
-        let color_attachment_formats: SmallVec<[vk::Format; 8]> = info
+        let color_attachment_formats: SmallVec<vk::Format, 8> = info
             .render_target_formats
             .iter()
             .map(|f| format_to_vk(*f, false))
@@ -945,7 +945,7 @@ impl VkPipeline {
             ..Default::default()
         };
 
-        let color_attachment_formats: SmallVec<[vk::Format; 8]> = info
+        let color_attachment_formats: SmallVec<vk::Format, 8> = info
             .render_target_formats
             .iter()
             .map(|f| format_to_vk(*f, false))
@@ -1201,14 +1201,14 @@ impl VkPipeline {
             + info.miss_shaders.len();
 
         let mut spec_maps =
-            SmallVec::<[Box<[vk::SpecializationMapEntry]>; 4]>::with_capacity(total_count);
-        let mut spec_datas = SmallVec::<[Box<[u32]>; 4]>::with_capacity(total_count);
+            SmallVec::<Box<[vk::SpecializationMapEntry]>, 4>::with_capacity(total_count);
+        let mut spec_datas = SmallVec::<Box<[u32]>, 4>::with_capacity(total_count);
         // Spec infos must never move the contents! Hopefully creating it with proper capacity achieves that.
-        let mut spec_infos = SmallVec::<[vk::SpecializationInfo; 4]>::with_capacity(total_count);
+        let mut spec_infos = SmallVec::<vk::SpecializationInfo, 4>::with_capacity(total_count);
         let mut stages =
-            SmallVec::<[vk::PipelineShaderStageCreateInfo; 4]>::with_capacity(total_count);
+            SmallVec::<vk::PipelineShaderStageCreateInfo, 4>::with_capacity(total_count);
         let mut groups =
-            SmallVec::<[vk::RayTracingShaderGroupCreateInfoKHR; 4]>::with_capacity(total_count);
+            SmallVec::<vk::RayTracingShaderGroupCreateInfoKHR, 4>::with_capacity(total_count);
 
         let original_spec_infos_ptr = spec_infos.as_ptr();
 

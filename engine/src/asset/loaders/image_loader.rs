@@ -3,9 +3,9 @@ use crate::asset::{AssetData, AssetLoadPriority, AssetLoaderProgress, AssetManag
 use crate::graphics::*;
 use bytemuck::box_bytes_of;
 use image::{GenericImageView, ImageFormat, ImageReader};
-use smallvec::smallvec;
 use std::sync::Arc;
 use half::f16;
+use smallvec::SmallVec;
 
 pub struct ImageLoader {}
 
@@ -126,7 +126,7 @@ impl AssetLoader for ImageLoader {
             &path,
             AssetData::Texture(TextureData {
                 info: texture_info,
-                data: smallvec![data],
+                data: SmallVec::from([data]),
             }),
             Some(progress),
             priority,

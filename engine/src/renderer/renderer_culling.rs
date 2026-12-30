@@ -54,7 +54,7 @@ pub(crate) fn update_visibility(scene: &mut RendererScene, assets: &RendererAsse
         let camera_position = view_mut.camera_position;
 
         let map_func = |chunk_index: usize, chunk: &[RendererStaticDrawable]| {
-            let mut chunk_visible_parts = SmallVec::<[DrawablePart; CHUNK_SIZE]>::new();
+            let mut chunk_visible_parts = SmallVec::<DrawablePart, CHUNK_SIZE>::new();
             let mut visible_drawables = [0u32; CHUNK_SIZE / 32];
             debug_assert_eq!(CHUNK_SIZE % 32, 0);
             visible_drawables.bit_init(false);
@@ -143,7 +143,7 @@ pub(crate) fn update_visibility(scene: &mut RendererScene, assets: &RendererAsse
         #[allow(unused_mut)]
         let mut iter_func = |(chunk_index, (chunk_visible_parts, visible_drawables)): (
             usize,
-            &(SmallVec<[DrawablePart; 64]>, [u32; 2]),
+            &(SmallVec<DrawablePart, 64>, [u32; 2]),
         )| {
             let global_drawable_bit_offset = chunk_index * visible_drawables.len();
             let global_drawable_bit_end = ((chunk_index + 1) * visible_drawables.len())

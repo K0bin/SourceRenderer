@@ -28,7 +28,7 @@ pub struct WebGPUShader {
     module: GpuShaderModule,
     shader_type: gpu::ShaderType,
     resources: [Box<[gpu::Resource]>; gpu::NON_BINDLESS_SET_COUNT as usize],
-    bindings: [SmallVec<[WebGPUBindGroupEntryInfo; 8]>; gpu::NON_BINDLESS_SET_COUNT as usize],
+    bindings: [SmallVec<WebGPUBindGroupEntryInfo, 8>; gpu::NON_BINDLESS_SET_COUNT as usize],
     push_constant_size: u32,
     _p: PhantomData<*const std::ffi::c_void>
 }
@@ -58,7 +58,7 @@ impl WebGPUShader {
         }
         let module = device.create_shader_module(&descriptor);
 
-        let mut binding_infos: [SmallVec<[WebGPUBindGroupEntryInfo; 8]>;
+        let mut binding_infos: [SmallVec<WebGPUBindGroupEntryInfo, 8>;
             gpu::NON_BINDLESS_SET_COUNT as usize] = Default::default();
         for (set_index, bindings) in shader.resources.iter().enumerate() {
             for binding in bindings {
@@ -253,7 +253,7 @@ impl WebGPUGraphicsPipeline {
     ) -> Result<Self, ()> {
         let mut vertex_buffers: [JsNullable<GpuVertexBufferLayout>; 8] = Default::default();
         for vb_info in info.vertex_layout.input_assembler {
-            let mut attributes = SmallVec::<[GpuVertexAttribute; 4]>::with_capacity(info.vertex_layout.shader_inputs.len());
+            let mut attributes = SmallVec::<GpuVertexAttribute, 4>::with_capacity(info.vertex_layout.shader_inputs.len());
             for shader_input in info.vertex_layout.shader_inputs {
                 if shader_input.input_assembler_binding != vb_info.binding {
                     continue;
@@ -444,7 +444,7 @@ impl WebGPUGraphicsPipeline {
         let any_blending_enabled = info.blend.attachments.iter().any(|a| a.blend_enabled);
 
         if let Some(fs) = info.fs.as_ref() {
-            let mut targets = SmallVec::<[JsNullable<GpuColorTargetState>; 4]>::with_capacity(info.render_target_formats.len());
+            let mut targets = SmallVec::<JsNullable<GpuColorTargetState>, 4>::with_capacity(info.render_target_formats.len());
             for i in 0..info.render_target_formats.len() {
                 let format = info.render_target_formats[i];
                 let blend_attachment = &info.blend.attachments[i];

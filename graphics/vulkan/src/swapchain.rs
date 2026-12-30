@@ -37,13 +37,13 @@ impl Backbuffer for VkBackbufferIndices {
 pub struct VkSwapchainInner {}
 
 pub struct VkSwapchain {
-    textures: SmallVec<[VkTexture; 5]>,
+    textures: SmallVec<VkTexture, 5>,
     acquire_semaphore_counter: u64,
     state: VkSwapchainState,
     swapchain: vk::SwapchainKHR,
     transform_matrix: Matrix4,
-    acquire_semaphores: SmallVec<[VkBinarySemaphore; 5]>,
-    present_semaphores: SmallVec<[VkBinarySemaphore; 5]>,
+    acquire_semaphores: SmallVec<VkBinarySemaphore, 5>,
+    present_semaphores: SmallVec<VkBinarySemaphore, 5>,
     swapchain_device: SwapchainDevice,
     _instance: Arc<RawVkInstance>,
     surface: VkSurface,
@@ -62,7 +62,7 @@ impl VkSwapchain {
         vsync: bool,
         srgb: bool,
         old_swapchain: Option<&vk::SwapchainKHR>,
-    ) -> (vk::SwapchainKHR, SmallVec<[VkTexture; 5]>, Matrix4, u32) {
+    ) -> (vk::SwapchainKHR, SmallVec<VkTexture, 5>, Matrix4, u32) {
         unsafe {
             let physical_device = device.physical_device;
             let present_modes = match surface.get_present_modes(&physical_device) {
@@ -233,7 +233,7 @@ impl VkSwapchain {
             };
 
             let swapchain_images = swapchain_device.get_swapchain_images(swapchain).unwrap();
-            let textures: SmallVec<[VkTexture; 5]> = swapchain_images
+            let textures: SmallVec<VkTexture, 5> = swapchain_images
                 .iter()
                 .map(|image| {
                     VkTexture::from_image(
@@ -281,11 +281,11 @@ impl VkSwapchain {
             None,
         );
 
-        let acquire_semaphores: SmallVec<[VkBinarySemaphore; 5]> = (0..max_image_count)
+        let acquire_semaphores: SmallVec<VkBinarySemaphore, 5> = (0..max_image_count)
             .map(|_i| VkBinarySemaphore::new(device))
             .collect();
 
-        let present_semaphores: SmallVec<[VkBinarySemaphore; 5]> = (0..max_image_count)
+        let present_semaphores: SmallVec<VkBinarySemaphore, 5> = (0..max_image_count)
             .map(|_i| VkBinarySemaphore::new(device))
             .collect();
 

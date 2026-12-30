@@ -501,8 +501,8 @@ impl RendererAssetsReadOnly<'_> {
         self.maps.ray_tracing_pipelines.iter()
     }
 
-    pub fn all_pipeline_handles(&self, asset_type: AssetType) -> SmallVec<[AssetHandle; 16]> {
-        let mut handles = SmallVec::<[AssetHandle; 16]>::new();
+    pub fn all_pipeline_handles(&self, asset_type: AssetType) -> SmallVec<AssetHandle, 16> {
+        let mut handles = SmallVec::<AssetHandle, 16>::new();
         match asset_type {
             AssetType::GraphicsPipeline => {
                 for handle in self.maps.graphics_pipelines.keys() {

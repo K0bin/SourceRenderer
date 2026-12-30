@@ -16,7 +16,7 @@ pub(super) struct Chunk<T> {
 }
 
 struct ChunkInner<T> {
-    free_list: Mutex<SmallVec<[Range; 16]>>,
+    free_list: Mutex<SmallVec<Range, 16>>,
     data: T,
     free_callback: Option<Box<dyn Fn(&[Range]) + Send + Sync>>,
 
@@ -55,7 +55,7 @@ impl<T> Allocation<T> {
 
 impl<T> Chunk<T> {
     pub fn new(data: T, chunk_size: u64) -> Self {
-        let mut free_list = SmallVec::<[Range; 16]>::new();
+        let mut free_list = SmallVec::<Range, 16>::new();
         free_list.push(Range {
             offset: 0u64,
             length: chunk_size,
@@ -76,7 +76,7 @@ impl<T> Chunk<T> {
     where
         F: Fn(&[Range]) + Send + Sync + 'static,
     {
-        let mut free_list = SmallVec::<[Range; 16]>::new();
+        let mut free_list = SmallVec::<Range, 16>::new();
         free_list.push(Range {
             offset: 0u64,
             length: chunk_size,

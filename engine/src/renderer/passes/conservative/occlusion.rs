@@ -265,7 +265,7 @@ impl OcclusionPass {
         let chunks = self.visible_drawable_indices.par_chunks(CHUNK_SIZE);
         let inner_cmd_buffers: Vec<FinishedCommandBuffer> = chunks
             .map(|chunk| {
-                let mut pairs: SmallVec<[(u32, u32); CHUNK_SIZE]> = SmallVec::new();
+                let mut pairs: SmallVec<(u32, u32), CHUNK_SIZE> = SmallVec::new();
                 let mut command_buffer = context.get_inner_command_buffer(inheritance);
                 command_buffer.set_pipeline(PipelineBinding::Graphics(&pipeline));
                 command_buffer.set_scissors(&[Scissor {

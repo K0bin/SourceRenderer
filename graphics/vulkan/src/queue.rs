@@ -68,9 +68,9 @@ impl gpu::Queue<VkBackend> for VkQueue {
         let guard = self.lock_queue();
 
         let mut command_buffers =
-            SmallVec::<[vk::CommandBufferSubmitInfo; 2]>::with_capacity(submissions.len());
+            SmallVec::<vk::CommandBufferSubmitInfo, 2>::with_capacity(submissions.len());
         let mut semaphores =
-            SmallVec::<[vk::SemaphoreSubmitInfo; 2]>::with_capacity(submissions.len());
+            SmallVec::<vk::SemaphoreSubmitInfo, 2>::with_capacity(submissions.len());
 
         for submission in submissions.iter() {
             for cmd_buffer in submission.command_buffers.iter() {
@@ -134,7 +134,7 @@ impl gpu::Queue<VkBackend> for VkQueue {
 
         let mut cmd_buffer_ptr = command_buffers.as_ptr();
         let mut semaphore_ptr = semaphores.as_ptr();
-        let vk_submissions: SmallVec<[vk::SubmitInfo2; 2]> = submissions
+        let vk_submissions: SmallVec<vk::SubmitInfo2, 2> = submissions
             .iter()
             .map(|submission| {
                 let submission_cmd_buffer_ptr = cmd_buffer_ptr;

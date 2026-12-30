@@ -168,7 +168,7 @@ impl AssetBufferInternal {
 
     pub fn reuse_range(&self, range: &BufferRange) {
         let mut free_ranges = self.free_ranges.borrow_mut();
-        let mut indices_to_delete = SmallVec::<[u32; 16]>::new();
+        let mut indices_to_delete = SmallVec::<u32, 16>::new();
         let mut range = range.clone();
 
         for (index, entry) in free_ranges.iter().enumerate() {

@@ -1,7 +1,8 @@
 use smallvec::SmallVec;
 
-pub struct FixedSizeSmallVec<T: smallvec::Array>(SmallVec<T>);
-impl<T: smallvec::Array> FixedSizeSmallVec<T> {
+pub struct FixedSizeSmallVec<T, const INLINE: usize>(SmallVec<T, INLINE>);
+
+impl<T, const INLINE: usize> FixedSizeSmallVec<T, INLINE> {
     pub fn new() -> Self {
         Self(SmallVec::new())
     }
@@ -10,27 +11,28 @@ impl<T: smallvec::Array> FixedSizeSmallVec<T> {
         Self(SmallVec::with_capacity(capacity))
     }
 
-    pub fn push(&mut self, value: T::Item) {
+    pub fn push(&mut self, value: T) {
         let ptr = self.0.as_ptr();
         self.0.push(value);
         assert_eq!(self.0.as_ptr(), ptr);
     }
 }
 
-impl<T: smallvec::Array> AsRef<SmallVec<T>> for FixedSizeSmallVec<T> {
-    fn as_ref(&self) -> &SmallVec<T> {
+impl<T, const INLINE: usize> AsRef<SmallVec<T, INLINE>> for FixedSizeSmallVec<T, INLINE> {
+    fn as_ref(&self) -> &SmallVec<T, INLINE> {
         &self.0
     }
 }
 
-impl<T: smallvec::Array> From<SmallVec<T>> for FixedSizeSmallVec<T> {
-    fn from(value: SmallVec<T>) -> Self {
+impl<T, const INLINE: usize> From<SmallVec<T, INLINE>> for FixedSizeSmallVec<T, INLINE> {
+    fn from(value: SmallVec<T, INLINE>) -> Self {
         Self(value)
     }
 }
 
 pub struct FixedSizeVec<T>(Vec<T>);
-impl<T: smallvec::Array> FixedSizeVec<T> {
+
+impl<T> FixedSizeVec<T> {
     pub fn new(capacity: usize) -> Self {
         Self(Vec::with_capacity(capacity))
     }

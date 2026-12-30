@@ -32,7 +32,7 @@ impl AccelerationStructureUpdatePass {
         pass_params: &RenderPassParameters<'_>,
     ) {
         // We never reuse handles, so this works.
-        let mut removed_models = SmallVec::<[ModelHandle; 4]>::new();
+        let mut removed_models = SmallVec::<ModelHandle, 4>::new();
         for (handle, _) in &self.blas_map {
             if pass_params.assets.get_model(*handle).is_none() {
                 removed_models.push(*handle);

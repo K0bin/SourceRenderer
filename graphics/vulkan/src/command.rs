@@ -484,7 +484,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         debug_assert_ne!(buffers.len(), 0);
 
-        let vk_bindings: SmallVec<[VkBufferBindingInfo; 4]> = buffers
+        let vk_bindings: SmallVec<VkBufferBindingInfo, 4> = buffers
             .iter()
             .map(|b| VkBufferBindingInfo {
                 buffer: b.buffer.handle(),
@@ -538,7 +538,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
         debug_assert_ne!(buffers.len(), 0);
 
-        let vk_bindings: SmallVec<[VkBufferBindingInfo; 4]> = buffers
+        let vk_bindings: SmallVec<VkBufferBindingInfo, 4> = buffers
             .iter()
             .map(|b| VkBufferBindingInfo {
                 buffer: b.buffer.handle(),
@@ -601,9 +601,9 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
     unsafe fn finish_binding(&mut self, pool: &mut VkCommandPool) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
 
-        let mut offsets = SmallVec::<[u32; 16]>::new();
+        let mut offsets = SmallVec::<u32, 16>::new();
         let mut descriptor_sets =
-            SmallVec::<[vk::DescriptorSet; gpu::TOTAL_SET_COUNT as usize]>::new();
+            SmallVec::<vk::DescriptorSet, { gpu::TOTAL_SET_COUNT as usize }>::new();
         let mut base_index = 0;
 
         let pipeline_layout = self.get_pipeline_layout().clone();
@@ -794,9 +794,9 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
 
     unsafe fn barrier(&mut self, barriers: &[gpu::Barrier<VkBackend>]) {
         let mut pending_image_barriers =
-            SmallVec::<[vk::ImageMemoryBarrier2; 4]>::with_capacity(barriers.len());
+            SmallVec::<vk::ImageMemoryBarrier2, 4>::with_capacity(barriers.len());
         let mut pending_buffer_barriers =
-            SmallVec::<[vk::BufferMemoryBarrier2; 4]>::with_capacity(barriers.len());
+            SmallVec::<vk::BufferMemoryBarrier2, 4>::with_capacity(barriers.len());
         let mut pending_memory_barriers = <[vk::MemoryBarrier2; 2]>::default();
 
         pending_image_barriers.resize(barriers.len(), Default::default());
@@ -963,7 +963,7 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         texture_layout: TextureLayout,
     ) {
         debug_assert_eq!(self.state.load(), VkCommandBufferState::Recording);
-        let handles: SmallVec<[VkTextureBindingInfo; 8]> =
+        let handles: SmallVec<VkTextureBindingInfo, 8> =
             textures.iter().map(|tv| VkTextureBindingInfo { view: tv.view_handle(), layout: texture_layout_to_image_layout(texture_layout) }).collect();
         self.descriptor_manager.bind(
             frequency,
@@ -1516,8 +1516,8 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         split_barrier: &VkEvent,
         barrier: Barrier<VkBackend>,
     ) {
-        let mut pending_image_barriers = SmallVec::<[vk::ImageMemoryBarrier2; 4]>::new();
-        let mut pending_buffer_barriers = SmallVec::<[vk::BufferMemoryBarrier2; 4]>::new();
+        let mut pending_image_barriers = SmallVec::<vk::ImageMemoryBarrier2, 4>::new();
+        let mut pending_buffer_barriers = SmallVec::<vk::BufferMemoryBarrier2, 4>::new();
         let mut pending_memory_barriers = <[vk::MemoryBarrier2; 2]>::default();
 
         pending_image_barriers.resize(1, Default::default());
@@ -1571,14 +1571,14 @@ impl gpu::CommandBuffer<VkBackend> for VkCommandBuffer {
         }
 
         let mut pending_image_barriers =
-            SmallVec::<[vk::ImageMemoryBarrier2; 4]>::with_capacity(total_barrier_count);
+            SmallVec::<vk::ImageMemoryBarrier2, 4>::with_capacity(total_barrier_count);
         let mut pending_buffer_barriers =
-            SmallVec::<[vk::BufferMemoryBarrier2; 4]>::with_capacity(total_barrier_count);
+            SmallVec::<vk::BufferMemoryBarrier2, 4>::with_capacity(total_barrier_count);
         let mut pending_memory_barriers = <[vk::MemoryBarrier2; 2]>::default();
 
-        let mut event_handles = SmallVec::<[vk::Event; 4]>::with_capacity(waits.len());
+        let mut event_handles = SmallVec::<vk::Event, 4>::with_capacity(waits.len());
         let mut dependency_infos =
-            SmallVec::<[vk::DependencyInfo<'static>; 4]>::with_capacity(waits.len());
+            SmallVec::<vk::DependencyInfo<'static>, 4>::with_capacity(waits.len());
         let mut image_barrier_index = 0;
         let mut buffer_barrier_index = 0;
         for wait in waits {

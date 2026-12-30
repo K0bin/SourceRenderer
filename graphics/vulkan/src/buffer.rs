@@ -30,7 +30,7 @@ impl VkBuffer {
         info: &gpu::BufferInfo,
         name: Option<&str>,
     ) -> Result<Self, gpu::OutOfMemoryError> {
-        let mut queue_families = SmallVec::<[u32; 3]>::new();
+        let mut queue_families = SmallVec::<u32, 3>::new();
         let mut sharing_mode = vk::SharingMode::EXCLUSIVE;
         if info.sharing_mode == gpu::QueueSharingMode::Concurrent
             && (device.transfer_queue_info.is_some() || device.compute_queue_info.is_some())

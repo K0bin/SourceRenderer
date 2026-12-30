@@ -8,7 +8,7 @@ use smallvec::SmallVec;
 #[allow(dead_code)]
 pub struct Command {
     cmd: String,
-    args: SmallVec<[String; 4]>,
+    args: SmallVec<String, 4>,
 }
 
 pub struct Console {
@@ -36,7 +36,7 @@ impl Console {
         let dot_index = dot_index.unwrap();
         let mut prefix = String::from(cmd);
         prefix.make_ascii_lowercase();
-        let mut args = SmallVec::<[String; 4]>::new();
+        let mut args = SmallVec::<String, 4>::new();
         for arg in words {
             args.push(arg.into());
         }

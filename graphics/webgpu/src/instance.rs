@@ -96,7 +96,7 @@ impl WebGPUInstance {
         }
         let discrete_adapter: GpuAdapter = nullable_discrete_adapter.unwrap();
         let discrete_device_descriptor = GpuDeviceDescriptor::new();
-        let mut discrete_device_features = SmallVec::<[JsString; 4]>::new();
+        let mut discrete_device_features = SmallVec::<JsString, 4>::new();
         for feature_res in discrete_adapter.features().values() {
             let feature = feature_res.unwrap();
             let feature_rust_string = feature.as_string().unwrap();
@@ -141,7 +141,7 @@ impl WebGPUInstance {
 
         let integrated_adapter = nullable_integrated_adapter.unwrap();
         let integrated_device_descriptor = GpuDeviceDescriptor::new();
-        let mut integrated_device_features = SmallVec::<[JsString; 4]>::new();
+        let mut integrated_device_features = SmallVec::<JsString, 4>::new();
         for feature_res in integrated_adapter.features().values() {
             let feature = feature_res.unwrap();
             let feature_rust_string = feature.as_string().unwrap();

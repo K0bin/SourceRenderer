@@ -12,7 +12,7 @@ use crate::binding::{WebGPUBindGroupEntryInfo, WebGPUBindGroupLayout, WebGPUPipe
 use sourcerenderer_core::gpu;
 
 pub type WebGPUBindGroupLayoutKey =
-    SmallVec<[WebGPUBindGroupEntryInfo; gpu::PER_SET_BINDINGS as usize]>;
+    SmallVec<WebGPUBindGroupEntryInfo, { gpu::PER_SET_BINDINGS as usize }>;
 pub type WebGPUPipelineLayoutKey = [WebGPUBindGroupLayoutKey; gpu::NON_BINDLESS_SET_COUNT as usize];
 
 pub struct WebGPUShared {
@@ -54,7 +54,7 @@ impl WebGPUShared {
 
         let mut cache: std::sync::RwLockWriteGuard<
             '_,
-            HashMap<SmallVec<[WebGPUBindGroupEntryInfo; 32]>, Rc<WebGPUBindGroupLayout>>,
+            HashMap<SmallVec<WebGPUBindGroupEntryInfo, 32>, Rc<WebGPUBindGroupLayout>>,
         > = self.bind_group_layouts.write().unwrap();
         cache.insert(layout_key.clone(), bind_group_layout.clone());
         bind_group_layout

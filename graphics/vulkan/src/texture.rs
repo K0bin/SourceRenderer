@@ -12,7 +12,7 @@ use sourcerenderer_core::{FixedSizeSmallVec, gpu};
 
 pub(crate) struct VkImageCreateInfoCollection<'a> {
     pub(crate) create_info: vk::ImageCreateInfo<'a>,
-    pub(crate) compatible_vk_formats: FixedSizeSmallVec<[vk::Format; 2]>,
+    pub(crate) compatible_vk_formats: FixedSizeSmallVec<vk::Format, 2>,
     pub(crate) format_list: vk::ImageFormatListCreateInfo<'a>,
 }
 

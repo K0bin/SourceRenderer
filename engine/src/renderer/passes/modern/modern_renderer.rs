@@ -297,7 +297,7 @@ impl ModernRenderer {
             intensity: f32,
             radius: f32,
         }
-        let point_lights: SmallVec<[PointLight; 16]> = scene
+        let point_lights: SmallVec<PointLight, 16> = scene
             .scene
             .point_lights()
             .iter()
@@ -323,7 +323,7 @@ impl ModernRenderer {
             direction: Vec3,
             intensity: f32,
         }
-        let directional_lights: SmallVec<[DirectionalLight; 16]> = scene
+        let directional_lights: SmallVec<DirectionalLight, 16> = scene
             .scene
             .directional_lights()
             .iter()

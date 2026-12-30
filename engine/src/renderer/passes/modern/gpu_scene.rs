@@ -155,11 +155,11 @@ pub fn upload(
 
     let mut draws = Vec::<GPUDraw>::with_capacity(scene.static_drawables().len());
     let mut drawables =
-        SmallVec::<[GPUDrawable; 16]>::with_capacity(scene.static_drawables().len());
-    let mut parts = SmallVec::<[GPUMeshPart; 16]>::with_capacity(scene.static_drawables().len());
-    let mut materials = SmallVec::<[GPUMaterial; 16]>::new();
-    let mut meshes = SmallVec::<[GPUMesh; 16]>::new();
-    let mut lights = SmallVec::<[GPULight; 16]>::new();
+        SmallVec::<GPUDrawable, 16>::with_capacity(scene.static_drawables().len());
+    let mut parts = SmallVec::<GPUMeshPart, 16>::with_capacity(scene.static_drawables().len());
+    let mut materials = SmallVec::<GPUMaterial, 16>::new();
+    let mut meshes = SmallVec::<GPUMesh, 16>::new();
+    let mut lights = SmallVec::<GPULight, 16>::new();
 
     {
         profiling::scope!("CollectingSceneData");
@@ -179,7 +179,7 @@ pub fn upload(
                     continue;
                 }
                 let mesh = mesh.unwrap();
-                let model_materials: SmallVec<[&RendererMaterial; 8]> = model
+                let model_materials: SmallVec<&RendererMaterial, 8> = model
                     .material_handles()
                     .iter()
                     .map(|handle| assets.get_material(*handle))

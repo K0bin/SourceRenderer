@@ -976,10 +976,10 @@ impl gpu::CommandBuffer<WebGPUBackend> for WebGPUCommandBuffer {
     ) {
         let name = self.name.as_ref().map(|name| name.to_string());
         let mut color_attachments =
-            SmallVec::<[JsNullable<GpuRenderPassColorAttachment>; 4]>::with_capacity(
+            SmallVec::<JsNullable<GpuRenderPassColorAttachment>, 4>::with_capacity(
                 renderpass_info.render_targets.len(),
             );
-        let mut color_formats = SmallVec::<[JsNullable<JsString>; 4]>::with_capacity(
+        let mut color_formats = SmallVec::<JsNullable<JsString>, 4>::with_capacity(
             renderpass_info.render_targets.len(),
         );
         let mut color = [
