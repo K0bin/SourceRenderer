@@ -13,7 +13,7 @@ use crate::graphics::*;
 use log::trace;
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu::{TexturePlane, TextureSwizzle};
-use sourcerenderer_core::{HalfVec3, HalfVec3A, Vec2, Vec3, Vec4};
+use sourcerenderer_core::{HalfVec2, HalfVec3, HalfVec3A, Vec2, Vec3, Vec4};
 
 struct DelayedAsset {
     fence: QueueFenceValue,
@@ -63,20 +63,21 @@ impl MeshAttributeFlags {
             stride += std::mem::size_of::<Vec3>();
         }
         if self.contains(MeshAttributeFlags::UV) {
-            stride = align_up(stride, std430_align::<Vec2>());
-            stride += std::mem::size_of::<Vec2>();
+            let test = std430_align::<HalfVec2>();
+            stride = align_up(stride, std430_align::<HalfVec2>());
+            stride += std::mem::size_of::<HalfVec2>();
         }
         if self.contains(MeshAttributeFlags::TANGENTS) {
             stride = align_up(stride, std430_align::<Vec2>());
             stride += std::mem::size_of::<Vec2>();
         }
         if self.contains(MeshAttributeFlags::LIGHTMAP_UV) {
-            stride = align_up(stride, std430_align::<Vec2>());
-            stride += std::mem::size_of::<Vec2>();
+            stride = align_up(stride, std430_align::<HalfVec2>());
+            stride += std::mem::size_of::<HalfVec2>();
         }
         if self.contains(MeshAttributeFlags::UV2) {
-            stride = align_up(stride, std430_align::<Vec3>());
-            stride += std::mem::size_of::<Vec3>();
+            stride = align_up(stride, std430_align::<HalfVec3>());
+            stride += std::mem::size_of::<HalfVec3>();
         }
         if self.contains(MeshAttributeFlags::COLOR) {
             stride = align_up(stride, std430_align::<U8Vec4>());
@@ -138,11 +139,11 @@ impl MeshAttributeFlags {
             offset += std::mem::size_of::<Vec3>();
         }
         if self.contains(MeshAttributeFlags::UV) {
-            offset = align_up(offset, std430_align::<Vec2>());
+            offset = align_up(offset, std430_align::<HalfVec2>());
             if attribute == MeshAttributeFlags::UV {
                 return offset;
             }
-            offset += std::mem::size_of::<Vec2>();
+            offset += std::mem::size_of::<HalfVec2>();
         }
         if self.contains(MeshAttributeFlags::TANGENTS) {
             offset = align_up(offset, std430_align::<Vec2>());
@@ -152,18 +153,18 @@ impl MeshAttributeFlags {
             offset += std::mem::size_of::<Vec2>();
         }
         if self.contains(MeshAttributeFlags::LIGHTMAP_UV) {
-            offset = align_up(offset, std430_align::<Vec2>());
+            offset = align_up(offset, std430_align::<HalfVec2>());
             if attribute == MeshAttributeFlags::LIGHTMAP_UV {
                 return offset;
             }
-            offset += std::mem::size_of::<Vec2>();
+            offset += std::mem::size_of::<HalfVec2>();
         }
         if self.contains(MeshAttributeFlags::UV2) {
-            offset = align_up(offset, std430_align::<Vec3>());
+            offset = align_up(offset, std430_align::<HalfVec3>());
             if attribute == MeshAttributeFlags::UV2 {
                 return offset;
             }
-            offset += std::mem::size_of::<Vec3>();
+            offset += std::mem::size_of::<HalfVec3>();
         }
         if self.contains(MeshAttributeFlags::COLOR) {
             offset = align_up(offset, std430_align::<U8Vec4>());
@@ -247,7 +248,7 @@ impl MeshAttributeFlags {
             alignment = alignment.max(std430_align::<Vec3>());
         }
         if self.contains(MeshAttributeFlags::UV) {
-            alignment = alignment.max(std430_align::<Vec2>());
+            alignment = alignment.max(std430_align::<HalfVec2>());
         }
         if self.contains(MeshAttributeFlags::COLOR) {
             alignment = alignment.max(std430_align::<U8Vec4>());
@@ -256,10 +257,10 @@ impl MeshAttributeFlags {
             alignment = alignment.max(std430_align::<Vec2>());
         }
         if self.contains(MeshAttributeFlags::LIGHTMAP_UV) {
-            alignment = alignment.max(std430_align::<Vec2>());
+            alignment = alignment.max(std430_align::<HalfVec3>());
         }
         if self.contains(MeshAttributeFlags::UV2) {
-            alignment = alignment.max(std430_align::<Vec3>());
+            alignment = alignment.max(std430_align::<HalfVec2>());
         }
 
         if self.contains(MeshAttributeFlags::OTHER4F32) {

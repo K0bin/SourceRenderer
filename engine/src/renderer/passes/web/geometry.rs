@@ -98,7 +98,7 @@ impl GeometryPass {
                         semantic_name_d3d: String::from(""),
                         semantic_index_d3d: 0,
                         offset: pipeline_mesh_attributes.offset(MeshAttributeFlags::UV),
-                        format: Format::RG32Float,
+                        format: Format::RG16Float,
                     },
                 ],
             },

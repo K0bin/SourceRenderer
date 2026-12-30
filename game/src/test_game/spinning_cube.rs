@@ -7,9 +7,9 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{Commands, Query, Res, ResMut};
 use bevy_input::ButtonInput;
 use bevy_input::keyboard::KeyCode;
-use bevy_math::{U8Vec4, Vec3A};
+use bevy_math::Vec3A;
 use bevy_transform::components::Transform;
-use sourcerenderer_core::{Quaternion, Vec2, Vec3};
+use sourcerenderer_core::{HalfVec2, Quaternion, Vec3};
 use sourcerenderer_engine::Engine;
 use sourcerenderer_engine::graphics::*;
 
@@ -25,12 +25,10 @@ pub(crate) struct SpinningCubePlugin;
 struct SpinningCube {}
 
 #[derive(Clone, Copy, Debug, Zeroable, Pod)]
-#[repr(C)]
+#[repr(C, align(16))]
 pub struct SpinningCubeVertex {
-    pub normal: Vec3A,
-    pub tex_coord: Vec2,
-    pub color: U8Vec4,
-    pub _padding: u32,
+    pub normal: Vec3,
+    pub tex_coord: HalfVec2,
 }
 
 impl Plugin for SpinningCubePlugin {
@@ -55,158 +53,134 @@ impl Plugin for SpinningCubePlugin {
             let mesh_attributes = MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV;
             assert_eq!(std::mem::offset_of!(SpinningCubeVertex, normal), mesh_attributes.offset(MeshAttributeFlags::NORMAL));
             assert_eq!(std::mem::offset_of!(SpinningCubeVertex, tex_coord), mesh_attributes.offset(MeshAttributeFlags::UV));
-            // Color isn't used right now to keep it compatible with my test GLTF. Doesn't impact the stride due to alignment.
             assert_eq!(std::mem::size_of::<SpinningCubeVertex>(), mesh_attributes.stride());
+            assert_eq!(std::mem::align_of::<SpinningCubeVertex>(), mesh_attributes.alignment());
 
             let attributes = [
                 // FRONT
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 0.0f32, -1.0f32),
-                    tex_coord: Vec2::new(0.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 0.0f32, -1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(1.0f32, 0.0f32, -1.0f32),
-                    tex_coord: Vec2::new(1.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(1.0f32, 0.0f32, -1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 0.0f32, -1.0f32),
-                    tex_coord: Vec2::new(1.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 0.0f32, -1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 0.0f32, -1.0f32),
-                    tex_coord: Vec2::new(0.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 0.0f32, -1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 // BACK
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 0.0f32, 1.0f32),
-                    tex_coord: Vec2::new(1.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 0.0f32, 1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 0.0f32, 1.0f32),
-                    tex_coord: Vec2::new(0.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 0.0f32, 1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 0.0f32, 1.0f32),
-                    tex_coord: Vec2::new(0.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 0.0f32, 1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 0.0f32, 1.0f32),
-                    tex_coord: Vec2::new(1.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 0.0f32, 1.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 // TOP
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, 1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, 1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 // BOTTOM
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, -1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, -1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, -1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, -1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, -1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, -1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(0.0f32, -1.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(0.0f32, -1.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 // LEFT
                 SpinningCubeVertex {
-                    normal: Vec3A::new(-1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(-1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(-1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(-1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(-1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(-1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(-1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(-1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 // RIGHT
                 SpinningCubeVertex {
-                    normal: Vec3A::new(1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 0.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 0.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(0.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(0.0, 1.0),
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3A::new(1.0f32, 0.0f32, 0.0f32),
-                    tex_coord: Vec2::new(1.0f32, 1.0f32),
-                    color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                    normal: Vec3::new(1.0f32, 0.0f32, 0.0f32),
+                    tex_coord: HalfVec2::new_from_f32(1.0, 1.0),
                     ..Zeroable::zeroed()
                 },
             ];
