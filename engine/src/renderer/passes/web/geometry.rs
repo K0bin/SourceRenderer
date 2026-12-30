@@ -281,7 +281,8 @@ impl GeometryPass {
             }
             let range = &mesh.parts[part.part_index];
 
-            cmd_buffer.set_push_constant_data(&[push_consts]);
+            let push_consts_ubo = cmd_buffer.upload_dynamic_data(device, &[push_consts], BufferUsage::CONSTANT).unwrap();
+            cmd_buffer.bind_uniform_buffer(BindingFrequency::VeryFrequent, 1, BufferRef::Transient(&push_consts_ubo), 0, WHOLE_BUFFER);
 
             let model_data = cmd_buffer.upload_dynamic_data(device,
                                                             &[Matrix4::from(drawable.transform)],

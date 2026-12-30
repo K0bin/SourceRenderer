@@ -1,6 +1,7 @@
 #version 450
 #extension GL_ARB_separate_shader_objects : enable
 #extension GL_GOOGLE_include_directive : enable
+#extension GL_EXT_scalar_block_layout : enable
 
 #include "descriptor_sets.inc.glsl"
 #include "frame_set_common.inc.glsl"
@@ -17,7 +18,8 @@ layout(location = 0) out vec4 out_color;
 layout(set = DESCRIPTOR_SET_FREQUENT, binding = 0) uniform texture2D albedoTexture;
 layout(set = DESCRIPTOR_SET_FREQUENT, binding = 1) uniform texture2D occlusionRoughnessMetalnessTexture;
 
-layout(push_constant) uniform PushConsts {
+// Can't use push consts because WebGPU immediates aren't widely supported.
+layout(set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1, std140) uniform PushConstsUBO {
     vec3 materialF0;
     uint materialAlbedoColor;
     float roughnessFactor;
