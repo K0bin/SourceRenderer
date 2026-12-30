@@ -354,7 +354,7 @@ impl WebGPUBindGroup {
     }
 }
 
-#[derive(Eq, PartialEq, Clone)]
+#[derive(Eq, PartialEq, Clone, Debug)]
 pub(crate) struct WebGPUBufferBindingInfo {
     pub(crate) buffer: GpuBuffer,
     pub(crate) offset: u64,
@@ -371,7 +371,7 @@ impl Hash for WebGPUBufferBindingInfo {
     }
 }
 
-#[derive(Eq, PartialEq, Clone)]
+#[derive(Eq, PartialEq, Clone, Debug)]
 pub(crate) struct WebGPUHashableTextureView {
     view: GpuTextureView,
     _p: PhantomData<*const std::ffi::c_void>,
@@ -420,7 +420,7 @@ impl Deref for WebGPUHashableTextureView {
     }
 }
 
-#[derive(Eq, PartialEq, Clone)]
+#[derive(Eq, PartialEq, Clone, Debug)]
 pub(crate) struct WebGPUHashableSampler(GpuSampler);
 
 impl Hash for WebGPUHashableSampler {
@@ -456,7 +456,7 @@ impl Deref for WebGPUHashableSampler {
     }
 }
 
-#[derive(Hash, Eq, PartialEq, Clone)]
+#[derive(Hash, Eq, PartialEq, Clone, Debug)]
 pub(crate) enum WebGPUBoundResource {
     None,
     UniformBuffer(WebGPUBufferBindingInfo),
