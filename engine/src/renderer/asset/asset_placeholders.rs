@@ -1,4 +1,4 @@
-use sourcerenderer_core::Vec4;
+use bevy_math::U8Vec4;
 
 use super::*;
 use crate::graphics::*;
@@ -88,7 +88,7 @@ impl AssetPlaceholders {
             bindless_index: zero_black_index,
         };
         let placeholder_material =
-            RendererMaterial::new_pbr_color(Vec4::new(1f32, 1f32, 1f32, 1f32));
+            RendererMaterial::new_pbr_color(U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX));
 
         Self {
             texture_black: zero_rtexture_black,

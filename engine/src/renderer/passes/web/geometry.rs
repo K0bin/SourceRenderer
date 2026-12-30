@@ -1,6 +1,7 @@
 use std::sync::Arc;
-use bevy_math::Vec3A;
-use sourcerenderer_core::{Matrix4, Vec2, Vec2I, Vec2UI};
+use bevy_math::{U8Vec4, Vec3A};
+use bytemuck::{Pod, Zeroable};
+use sourcerenderer_core::{Matrix4, Vec2, Vec2I, Vec2UI, Vec3, Vec4};
 
 use crate::graphics::*;
 use crate::renderer::asset::{GraphicsPipelineHandle, GraphicsPipelineInfo, PathPipelineShaderStage, RendererAssets, RendererAssetsReadOnly, RendererMaterial};
@@ -12,6 +13,16 @@ use crate::renderer::renderer_scene::RendererScene;
 pub struct GeometryPass {
     pipeline: GraphicsPipelineHandle,
     sampler: Arc<crate::graphics::Sampler>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Zeroable, Pod)]
+struct PushConsts {
+    material_f0: Vec3,
+    material_albedo_color: U8Vec4,
+    roughness_factor: f32,
+    metalness_factor: f32,
+    _padding0: u32,
 }
 
 impl GeometryPass {
@@ -235,23 +246,42 @@ impl GeometryPass {
             debug_assert_eq!(mesh.attribute_flags, MeshAttributeFlags::NORMAL | MeshAttributeFlags::UV);
             let material_handle = model.material_handles()[part.part_index];
             let material = assets.get_material(material_handle);
+
+            let mut push_consts = PushConsts::zeroed();
+            push_consts.material_f0 = Vec3::new(0.04, 0.04, 0.04);
             match material {
                 RendererMaterial::SimplePBR {
-                    albedo: albedo_handle, ..
+                    albedo: albedo_handle, roughness_metalness: roughness_metalness_handle,
+                    albedo_color, roughness_factor, metalness_factor,
                 } => {
-                    let texture = albedo_handle.map(|handle| {
+                    let albedo_texture = albedo_handle.map(|handle| {
                         assets.get_texture(handle)
                     }).unwrap_or(assets.get_placeholder_texture_white());
-                    let albedo_view = &texture.view;
+                    let albedo_view = &albedo_texture.view;
                     cmd_buffer.bind_sampling_view(
                         BindingFrequency::Frequent,
                         0,
                         albedo_view,
                         TextureLayout::Sampled,
                     );
+                    let roughness_metalness_texture = roughness_metalness_handle.map(|handle| {
+                        assets.get_texture(handle)
+                    }).unwrap_or(assets.get_placeholder_texture_white());
+                    let roughness_metalness_view = &roughness_metalness_texture.view;
+                    cmd_buffer.bind_sampling_view(
+                        BindingFrequency::Frequent,
+                        1,
+                        roughness_metalness_view,
+                        TextureLayout::Sampled,
+                    );
+                    push_consts.roughness_factor = *roughness_factor;
+                    push_consts.metalness_factor = *metalness_factor;
+                    push_consts.material_albedo_color = *albedo_color;
                 }
             }
             let range = &mesh.parts[part.part_index];
+
+            cmd_buffer.set_push_constant_data(&[push_consts]);
 
             let model_data = cmd_buffer.upload_dynamic_data(device,
                                                             &[Matrix4::from(drawable.transform)],

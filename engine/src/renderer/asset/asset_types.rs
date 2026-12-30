@@ -1,5 +1,5 @@
 use std::sync::Arc;
-
+use bevy_math::U8Vec4;
 use smallvec::SmallVec;
 use sourcerenderer_core::Vec4;
 
@@ -31,9 +31,8 @@ impl RendererTexture {
 pub enum RendererMaterial {
     SimplePBR {
         albedo: Option<TextureHandle>,
-        roughness: Option<TextureHandle>,
-        metalness: Option<TextureHandle>,
-        albedo_color: Vec4,
+        roughness_metalness: Option<TextureHandle>,
+        albedo_color: U8Vec4,
         roughness_factor: f32,
         metalness_factor: f32,
     },
@@ -43,19 +42,17 @@ impl RendererMaterial {
     pub fn new_pbr(albedo_texture: TextureHandle) -> Self {
         Self::SimplePBR {
             albedo: Some(albedo_texture),
-            roughness: None,
-            metalness: None,
-            albedo_color: Vec4::new(1.0f32, 1.0f32, 1.0f32, 1.0f32),
+            roughness_metalness: None,
+            albedo_color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
             roughness_factor: 1.0f32,
             metalness_factor: 1.0f32,
         }
     }
 
-    pub fn new_pbr_color(color: Vec4) -> Self {
+    pub fn new_pbr_color(color: U8Vec4) -> Self {
         Self::SimplePBR {
             albedo: None,
-            roughness: None,
-            metalness: None,
+            roughness_metalness: None,
             albedo_color: color,
             roughness_factor: 1.0f32,
             metalness_factor: 1.0f32,
@@ -67,7 +64,7 @@ impl RendererMaterial {
         let enum_index;
         match self {
             RendererMaterial::SimplePBR {
-                albedo, roughness, metalness,
+                albedo, roughness_metalness,
                 ..
             } => {
                 enum_index = 0;
@@ -88,11 +85,8 @@ impl RendererMaterial {
                 let albedo_tex_index = get_tex_index(albedo);
                 sort_index |= (albedo_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos;
                 bit_pos -= BITS_PER_TEXTURE;
-                let roughness_tex_index = get_tex_index(roughness);
-                sort_index |= (roughness_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos;
-                bit_pos -= BITS_PER_TEXTURE;
-                let metalness_tex_index = get_tex_index(metalness);
-                sort_index |= (metalness_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos
+                let roughness_metalness_tex_index = get_tex_index(roughness_metalness);
+                sort_index |= (roughness_metalness_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos;
             },
         }
         sort_index >>= 4;

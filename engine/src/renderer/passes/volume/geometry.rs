@@ -847,7 +847,7 @@ impl GeometryPass {
         let material = material_opt.unwrap();
         match material {
             RendererMaterial::SimplePBR {
-                albedo, roughness, metalness,
+                albedo, roughness_metalness,
                 albedo_color: _, roughness_factor: _, metalness_factor: _
             } => {
                 let albedo_texture = albedo
@@ -862,7 +862,7 @@ impl GeometryPass {
                     TextureLayout::Sampled,
                 );
 
-                let roughness_texture = roughness
+                let roughness_metalness_texture = roughness_metalness
                     .and_then(|t|
                         assets.get_texture_opt(t))
                     .unwrap_or(assets.get_placeholder_texture_white());
@@ -870,19 +870,7 @@ impl GeometryPass {
                 cmd_buffer.bind_sampling_view(
                     BindingFrequency::Frequent,
                     2u32,
-                    &roughness_texture.view,
-                    TextureLayout::Sampled,
-                );
-
-                let metalness_texture = metalness
-                    .and_then(|t|
-                        assets.get_texture_opt(t))
-                    .unwrap_or(assets.get_placeholder_texture_black());
-
-                cmd_buffer.bind_sampling_view(
-                    BindingFrequency::Frequent,
-                    3u32,
-                    &metalness_texture.view,
+                    &roughness_metalness_texture.view,
                     TextureLayout::Sampled,
                 );
             },

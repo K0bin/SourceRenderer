@@ -203,7 +203,7 @@ pub fn upload(
                             };
                             match material {
                                 RendererMaterial::SimplePBR {
-                                    albedo: albedo_handle, roughness, metalness, albedo_color, roughness_factor, metalness_factor,
+                                    albedo: albedo_handle, roughness_metalness: _, albedo_color: _, roughness_factor, metalness_factor,
                                 } => {
                                     let albedo_texture = albedo_handle.map(|handle| {
                                         assets.get_texture(handle)

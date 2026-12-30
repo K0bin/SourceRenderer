@@ -1,3 +1,4 @@
+use bevy_math::U8Vec4;
 use bytemuck::BoxBytes;
 use smallvec::SmallVec;
 use sourcerenderer_core::Vec4;
@@ -39,9 +40,8 @@ pub struct ModelData {
 pub enum MaterialData {
     SimplePBR {
         albedo_path: Option<String>,
-        roughness_path: Option<String>,
-        metalness_path: Option<String>,
-        albedo_color: Vec4,
+        roughness_metalness_path: Option<String>,
+        albedo_color: U8Vec4,
         roughness_factor: f32,
         metalness_factor: f32,
     },
@@ -51,19 +51,17 @@ impl MaterialData {
     pub fn new_pbr(albedo_texture_path: &str, roughness: f32, metalness: f32) -> Self {
         Self::SimplePBR {
             albedo_path: Some(albedo_texture_path.to_string()),
-            roughness_path: None,
-            metalness_path: None,
-            albedo_color: Vec4::new(1.0f32, 1.0f32, 1.0f32, 1.0f32),
+            roughness_metalness_path: None,
+            albedo_color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
             roughness_factor: roughness,
             metalness_factor: metalness,
         }
     }
 
-    pub fn new_pbr_color(albedo: Vec4, roughness: f32, metalness: f32) -> Self {
+    pub fn new_pbr_color(albedo: U8Vec4, roughness: f32, metalness: f32) -> Self {
         Self::SimplePBR {
             albedo_path: None,
-            roughness_path: None,
-            metalness_path: None,
+            roughness_metalness_path: None,
             albedo_color: albedo,
             roughness_factor: roughness,
             metalness_factor: metalness,

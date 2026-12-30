@@ -18,10 +18,7 @@ use io_util::RawDataReadAsync;
 use sourcerenderer_core::{HalfVec2, Matrix4, Vec2, Vec3, Vec4};
 use crate::asset::asset_manager::AssetFile;
 use crate::asset::loaded_level::{LevelData, LoadedEntityParent};
-use crate::asset::{
-    AssetData, AssetLoadPriority, AssetLoader, AssetLoaderProgress, AssetManager, AssetType,
-    FixedByteSizeCache, MeshData, MeshRange, ModelData,
-};
+use crate::asset::{AssetData, AssetLoadPriority, AssetLoader, AssetLoaderProgress, AssetManager, AssetType, FixedByteSizeCache, MaterialData, MeshData, MeshRange, ModelData};
 use crate::math::BoundingBox;
 use crate::renderer::{DirectionalLightComponent, PointLightComponent, StaticRenderableComponent};
 use crate::renderer::asset::MeshAttributeFlags;
@@ -627,6 +624,47 @@ impl GltfLoader {
         asset_mgr: &Arc<AssetManager>,
         gltf_file_path: &str,
     ) -> String {
+        fn load_texture(gltf_base_folder_path: &str, gltf_file_path: &str, material_path: &str, info: Option<gltf::texture::Info>) -> Option<String> {
+            let Some(info) = info else {
+                return None;
+            };
+
+            if info.tex_coord() != 0{
+                log::warn!("Found non zero texcoord for texture: {}", &material_path);
+                return None;
+            }
+
+            if info.texture().sampler().wrap_s() != WrappingMode::Repeat
+                || info.texture().sampler().wrap_t() != WrappingMode::Repeat
+            {
+                log::warn!(
+                    "Texture uses non-repeat wrap mode: s: {:?}, t: {:?}",
+                    info.texture().sampler().wrap_s(),
+                    info.texture().sampler().wrap_t()
+                );
+            }
+            let source = info.texture().source().source();
+            match source {
+                gltf::image::Source::View { view, mime_type } => {
+                    let mime_parts: Vec<&str> = mime_type.split('/').collect();
+                    let file_type = mime_parts[1].to_lowercase();
+                    Some(format!(
+                        "{}/texture/{}-{}.{}",
+                        gltf_file_path,
+                        view.offset(),
+                        view.length(),
+                        &file_type
+                    ))
+                }
+                gltf::image::Source::Uri {
+                    uri,
+                    mime_type: _mime_type,
+                } => {
+                    Some(format!("{}/{}", &gltf_base_folder_path, &uri))
+                }
+            }
+        }
+
         let gltf_base_folder_path = if let Some(last_slash) = gltf_file_path.rfind('/') {
             &gltf_file_path[..last_slash]
         } else {
@@ -646,71 +684,37 @@ impl GltfLoader {
 
         let pbr = material.pbr_metallic_roughness();
         if material.double_sided() {
-            //log::warn!("Double sided materials are not supported, material path: {}", material_path);
+            log::warn!("Double sided materials are not supported, material path: {}", material_path);
         }
         if material.alpha_mode() != AlphaMode::Opaque {
-            //log::warn!("Unsupported alpha mode, alpha mode: {:?}, material path: {}", material.alpha_mode(), material_path);
+            log::warn!("Unsupported alpha mode, alpha mode: {:?}, material path: {}", material.alpha_mode(), material_path);
         }
 
-        let albedo_info = pbr.base_color_texture();
-        let albedo_path = albedo_info
-            .and_then(|albedo| {
-                if albedo.tex_coord() == 0 {
-                    Some(albedo)
-                } else {
-                    log::warn!("Found non zero texcoord for texture: {}", &material_path);
-                    None
-                }
-            })
-            .map(|albedo| {
-                if albedo.texture().sampler().wrap_s() != WrappingMode::Repeat
-                    || albedo.texture().sampler().wrap_t() != WrappingMode::Repeat
-                {
-                    log::warn!(
-                        "Texture uses non-repeat wrap mode: s: {:?}, t: {:?}",
-                        albedo.texture().sampler().wrap_s(),
-                        albedo.texture().sampler().wrap_t()
-                    );
-                }
-                let albedo_source = albedo.texture().source().source();
-                match albedo_source {
-                    gltf::image::Source::View { view, mime_type } => {
-                        let mime_parts: Vec<&str> = mime_type.split('/').collect();
-                        let file_type = mime_parts[1].to_lowercase();
-                        format!(
-                            "{}/texture/{}-{}.{}",
-                            gltf_file_path,
-                            view.offset(),
-                            view.length(),
-                            &file_type
-                        )
-                    }
-                    gltf::image::Source::Uri {
-                        uri,
-                        mime_type: _mime_type,
-                    } => {
-                        format!("{}/{}", &gltf_base_folder_path, &uri)
-                    }
-                }
-            });
-
-        if let Some(albedo_path) = albedo_path {
-            asset_mgr.request_asset(&albedo_path, AssetType::Texture, AssetLoadPriority::Low);
-            asset_mgr.add_material_data(
-                &material_path,
-                &albedo_path,
-                pbr.roughness_factor(),
-                pbr.metallic_factor(),
-            );
-        } else {
-            let color = pbr.base_color_factor();
-            asset_mgr.add_material_data_color(
-                &material_path,
-                Vec4::new(color[0], color[1], color[2], color[3]),
-                pbr.roughness_factor(),
-                pbr.metallic_factor(),
-            );
+        let albedo_texture_path = load_texture(&gltf_base_folder_path, gltf_file_path, &material_path, pbr.base_color_texture());
+        let roughness_metalness_texture_path = load_texture(&gltf_base_folder_path, gltf_file_path, &material_path, pbr.metallic_roughness_texture());
+        if let Some(path) = albedo_texture_path.as_ref() {
+            asset_mgr.request_asset(&path, AssetType::Texture, AssetLoadPriority::Low);
         }
+        if let Some(path) = roughness_metalness_texture_path.as_ref() {
+            asset_mgr.request_asset(&path, AssetType::Texture, AssetLoadPriority::Low);
+        }
+
+        let material = MaterialData::SimplePBR {
+            albedo_path: albedo_texture_path,
+            roughness_metalness_path: roughness_metalness_texture_path,
+            albedo_color: U8Vec4::new(
+                (pbr.base_color_factor()[0] * u8::MAX as f32) as u8,
+                (pbr.base_color_factor()[1] * u8::MAX as f32) as u8,
+                (pbr.base_color_factor()[2] * u8::MAX as f32) as u8,
+                (pbr.base_color_factor()[3] * u8::MAX as f32) as u8,
+            ),
+            roughness_factor: pbr.roughness_factor(),
+            metalness_factor: pbr.metallic_factor(),
+        };
+        asset_mgr.add_material_data(
+            &material_path,
+            material,
+        );
         material_path
     }
 }
@@ -872,7 +876,8 @@ fn texcoord_from_u8(data: &[u8], dimensions: Dimensions, component_type: Compone
     assert!(component_type == ComponentType::F32 || ((component_type == ComponentType::U8 || component_type == ComponentType::U16) && normalized));
 
     if component_type == ComponentType::F32 {
-        *bytemuck::from_bytes(data)
+        let vec: Vec2 = *bytemuck::from_bytes(data);
+        HalfVec2::new_from_f32(vec.x, vec.y)
     } else if component_type == ComponentType::U8 {
         let vec: U8Vec2 = *bytemuck::from_bytes(data);
         HalfVec2::new_from_f32(u8_norm(vec.x), u8_norm(vec.y))

@@ -11,6 +11,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::Arc;
+use bevy_math::U8Vec4;
 use crate::renderer::asset::MeshAttributeFlags;
 
 pub struct RawVolumeLoader {}
@@ -201,7 +202,7 @@ impl AssetLoader for RawVolumeLoader {
         let mesh_path = format!("{}_mesh", file.path());
         manager.add_asset_data(&mesh_path, AssetData::Mesh(mesh), priority);
         let material = MaterialData::new_pbr_color(
-            Vec4::new(1.0f32, 0.0f32, 0.5f32, 1.0f32), 1.0f32, 0.0f32
+            U8Vec4::new(255u8, 0u8, 126u8, 255u8), 1.0f32, 0.0f32
         );
         let material_path = format!("{}_material", file.path());
         manager.add_asset_data(&material_path, AssetData::Material(material), priority);

@@ -29,7 +29,7 @@ impl<IO: PlatformIO> Plugin for TestGamePlugin<IO> {
         log::info!("Initializing GamePlugin");
 
         let handle = load_khronos_model::<IO>(app, KhronosAsset::FlightHelmet);
-        for i in 0..10_000 {
+        for i in 0..10 {
             let x = (i % 100) as f32;
             let z = (i / 100) as f32;
             let transform = Transform::from_translation(Vec3::new(x, 0.0f32, z));

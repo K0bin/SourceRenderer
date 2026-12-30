@@ -552,12 +552,11 @@ impl AssetIntegrator {
     ) -> RendererMaterial {
         match material {
             MaterialData::SimplePBR {
-                albedo_path, roughness_path, metalness_path, albedo_color, roughness_factor, metalness_factor
+                albedo_path, roughness_metalness_path, albedo_color, roughness_factor, metalness_factor
             } => {
                 RendererMaterial::SimplePBR {
                     albedo: albedo_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
-                    roughness: roughness_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
-                    metalness: metalness_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
+                    roughness_metalness: roughness_metalness_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
                     albedo_color,
                     roughness_factor,
                     metalness_factor,

@@ -319,27 +319,8 @@ impl AssetManager {
     pub fn add_material_data(
         self: &Arc<Self>,
         path: &str,
-        albedo: &str,
-        roughness: f32,
-        metalness: f32,
+        material: MaterialData,
     ) -> MaterialHandle {
-        let material = MaterialData::new_pbr(albedo, roughness, metalness);
-        self.add_asset_data(
-            path,
-            AssetData::Material(material),
-            AssetLoadPriority::Normal,
-        )
-        .into()
-    }
-
-    pub fn add_material_data_color(
-        self: &Arc<Self>,
-        path: &str,
-        albedo: Vec4,
-        roughness: f32,
-        metalness: f32,
-    ) -> MaterialHandle {
-        let material: MaterialData = MaterialData::new_pbr_color(albedo, roughness, metalness);
         self.add_asset_data(
             path,
             AssetData::Material(material),
