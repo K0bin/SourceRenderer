@@ -7,13 +7,13 @@ use bevy_ecs::resource::Resource;
 use bevy_ecs::system::{Commands, Query, Res, ResMut};
 use bevy_input::ButtonInput;
 use bevy_input::keyboard::KeyCode;
-use bevy_math::Vec3A;
+use bevy_math::{U8Vec4, Vec3A};
 use bevy_transform::components::Transform;
 use sourcerenderer_core::{HalfVec2, Quaternion, Vec3};
 use sourcerenderer_engine::Engine;
 use sourcerenderer_engine::graphics::*;
 
-use sourcerenderer_engine::asset::{AssetManager, MeshRange};
+use sourcerenderer_engine::asset::{AssetManager, MaterialData, MeshRange};
 use sourcerenderer_engine::math::BoundingBox;
 use sourcerenderer_engine::renderer::{MeshAttributeFlags, PointLightComponent, StaticRenderableComponent};
 
@@ -266,7 +266,11 @@ impl Plugin for SpinningCubePlugin {
                 &texture_info,
                 box_bytes_of(data.to_vec().into_boxed_slice()),
             );
-            asset_manager.add_material_data("cube_material", "cube_texture_albedo", 0f32, 0f32);
+            asset_manager.add_material_data("cube_material", MaterialData::GltfPbr {
+                albedo_texture_path: Some("cube_texture_albedo".to_string()),
+                roughness_factor: 0f32, metalness_factor: 0f32,
+                albedo_color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+                occlusion_roughness_metalness_texture_path: None });
             asset_manager.add_model_data("cube_model", "cube_mesh", &["cube_material"]);
         }
 

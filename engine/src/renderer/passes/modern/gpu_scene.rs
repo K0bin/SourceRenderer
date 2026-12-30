@@ -202,8 +202,8 @@ pub fn upload(
                                 _padding: 0,
                             };
                             match material {
-                                RendererMaterial::SimplePBR {
-                                    albedo: albedo_handle, roughness, metalness, albedo_color, roughness_factor, metalness_factor,
+                                RendererMaterial::GltfPbr {
+                                    albedo_texture: albedo_handle, occlusion_roughness_metalness_texture: _, albedo_color: _, roughness_factor, metalness_factor,
                                 } => {
                                     let albedo_texture = albedo_handle.map(|handle| {
                                         assets.get_texture(handle)
@@ -217,6 +217,7 @@ pub fn upload(
                                     gpu_material.roughness_factor = *roughness_factor;
                                     gpu_material.metalness_factor = *metalness_factor;
                                 }
+                                _ => unimplemented!()
                             }
                             materials.push(gpu_material);
                             material_map.insert(material_handle, material_index);

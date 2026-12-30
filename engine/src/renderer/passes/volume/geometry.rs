@@ -846,15 +846,13 @@ impl GeometryPass {
 
         let material = material_opt.unwrap();
         match material {
-            RendererMaterial::SimplePBR {
-                albedo, roughness, metalness,
-                albedo_color: _, roughness_factor: _, metalness_factor: _
+            RendererMaterial::VolumePbr {
+                albedo_texture: albedo_texture_handle,
+                roughness_texture: roughness_texture_handle,
+                metalness_texture: metalness_texture_handle,
             } => {
-                let albedo_texture = albedo
-                    .and_then(|t|
-                        assets.get_texture_opt(t))
+                let albedo_texture = assets.get_texture_opt(*albedo_texture_handle)
                     .unwrap_or(assets.get_placeholder_texture_white());
-
                 cmd_buffer.bind_sampling_view(
                     BindingFrequency::Frequent,
                     1u32,
@@ -862,11 +860,8 @@ impl GeometryPass {
                     TextureLayout::Sampled,
                 );
 
-                let roughness_texture = roughness
-                    .and_then(|t|
-                        assets.get_texture_opt(t))
+                let roughness_texture = assets.get_texture_opt(*roughness_texture_handle)
                     .unwrap_or(assets.get_placeholder_texture_white());
-
                 cmd_buffer.bind_sampling_view(
                     BindingFrequency::Frequent,
                     2u32,
@@ -874,11 +869,8 @@ impl GeometryPass {
                     TextureLayout::Sampled,
                 );
 
-                let metalness_texture = metalness
-                    .and_then(|t|
-                        assets.get_texture_opt(t))
-                    .unwrap_or(assets.get_placeholder_texture_black());
-
+                let metalness_texture = assets.get_texture_opt(*metalness_texture_handle)
+                    .unwrap_or(assets.get_placeholder_texture_white());
                 cmd_buffer.bind_sampling_view(
                     BindingFrequency::Frequent,
                     3u32,

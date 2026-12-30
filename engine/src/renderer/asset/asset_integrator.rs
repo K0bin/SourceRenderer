@@ -551,16 +551,24 @@ impl AssetIntegrator {
         material: MaterialData,
     ) -> RendererMaterial {
         match material {
-            MaterialData::SimplePBR {
-                albedo_path, roughness_path, metalness_path, albedo_color, roughness_factor, metalness_factor
+            MaterialData::GltfPbr {
+                albedo_texture_path, occlusion_roughness_metalness_texture_path, albedo_color, roughness_factor, metalness_factor
             } => {
-                RendererMaterial::SimplePBR {
-                    albedo: albedo_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
-                    roughness: roughness_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
-                    metalness: metalness_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
+                RendererMaterial::GltfPbr {
+                    albedo_texture: albedo_texture_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
+                    occlusion_roughness_metalness_texture: occlusion_roughness_metalness_texture_path.map(|path| asset_manager.get_or_reserve_handle(&path, AssetType::Texture).into()),
                     albedo_color,
                     roughness_factor,
                     metalness_factor,
+                }
+            }
+            MaterialData::VolumePbr {
+                albedo_texture_path, roughness_texture_path, metalness_texture_path
+            } => {
+                RendererMaterial::VolumePbr {
+                    albedo_texture: asset_manager.get_or_reserve_handle(&albedo_texture_path, AssetType::Texture).into(),
+                    roughness_texture: asset_manager.get_or_reserve_handle(&roughness_texture_path, AssetType::Texture).into(),
+                    metalness_texture: asset_manager.get_or_reserve_handle(&metalness_texture_path, AssetType::Texture).into(),
                 }
             }
         }

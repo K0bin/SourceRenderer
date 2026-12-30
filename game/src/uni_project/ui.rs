@@ -365,7 +365,7 @@ fn import_materials_ui_system(
 
         let albedo_path = format!("{}_albedo", &material_path);
         let roughness_path = format!("{}_roughness", &material_path);
-        let metalness_path = format!("{}_metalnness", &material_path);
+        let metalness_path = format!("{}_metalness", &material_path);
 
         let _ = asset_manager.get_or_reserve_handle(&albedo_path, AssetType::Texture);
         let _ = asset_manager.get_or_reserve_handle(&roughness_path, AssetType::Texture);
@@ -463,7 +463,7 @@ fn materials_ui_system(
                     if let Some(material) = state.materials.get_mut(&material_path) {
                         let albedo_path = format!("{}_albedo", material_path);
                         let roughness_path = format!("{}_roughness", material_path);
-                        let metalness_path = format!("{}_metalnness", material_path);
+                        let metalness_path = format!("{}_metalness", material_path);
 
                         let albedo_handle: TextureHandle = asset_manager.get_or_reserve_handle(&albedo_path, AssetType::Texture).into();
                         let roughness_handle: TextureHandle = asset_manager.get_or_reserve_handle(&roughness_path, AssetType::Texture).into();

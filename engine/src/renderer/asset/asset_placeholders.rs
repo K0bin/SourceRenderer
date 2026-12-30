@@ -1,4 +1,4 @@
-use sourcerenderer_core::Vec4;
+use bevy_math::U8Vec4;
 
 use super::*;
 use crate::graphics::*;
@@ -87,8 +87,13 @@ impl AssetPlaceholders {
             srgb_view: None,
             bindless_index: zero_black_index,
         };
-        let placeholder_material =
-            RendererMaterial::new_pbr_color(Vec4::new(1f32, 1f32, 1f32, 1f32));
+        let placeholder_material = RendererMaterial::GltfPbr {
+            albedo_texture: None,
+            occlusion_roughness_metalness_texture: None,
+            albedo_color: U8Vec4::new(u8::MAX, u8::MAX, u8::MAX, u8::MAX),
+            roughness_factor: 1.0,
+            metalness_factor: 0.001,
+        };
 
         Self {
             texture_black: zero_rtexture_black,

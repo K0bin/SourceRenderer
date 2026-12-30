@@ -47,14 +47,11 @@ pub(crate) fn mesh_scale(index: usize) -> Vec3 {
 fn make_volume_material(path: &str) -> MaterialData {
     let albedo_path = format!("{}_albedo", path);
     let roughness_path = format!("{}_roughness", path);
-    let metalness_path = format!("{}_metalnness", path);
+    let metalness_path = format!("{}_metalness", path);
 
-    MaterialData::SimplePBR {
-        albedo_path: Some(albedo_path),
-        roughness_path: Some(roughness_path),
-        metalness_path: Some(metalness_path),
-        albedo_color: Vec4::new(1.0f32, 1.0f32, 1.0f32, 1.0f32),
-        roughness_factor: 1.0f32,
-        metalness_factor: 1.0f32,
+    MaterialData::VolumePbr {
+        albedo_texture_path: albedo_path,
+        roughness_texture_path: roughness_path,
+        metalness_texture_path: metalness_path,
     }
 }
