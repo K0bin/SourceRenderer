@@ -314,6 +314,7 @@ impl WebGPUBindGroup {
         }
 
         let descriptor = GpuBindGroupDescriptor::new(&entries, layout.handle());
+        debug_assert_eq!(entries.len(), layout.binding_infos.iter().filter(|e| e.is_some()).count());
         let bind_group = device.create_bind_group(&descriptor);
         Ok(Self {
             bind_group,
@@ -919,8 +920,7 @@ impl WebGPUBindingManager {
         frequency: gpu::BindingFrequency,
         slot: u32,
         binding: WebGPUBoundResourceRef,
-    ) -> bool {
-        let internal_binding_2 = WebGPUBoundResourceRefInternal::None;
+    ) {
         let internal_binding = match binding {
             WebGPUBoundResourceRef::None => WebGPUBoundResourceRefInternal::None,
             WebGPUBoundResourceRef::UniformBuffer(buffer) => {
@@ -953,20 +953,14 @@ impl WebGPUBindingManager {
         };
 
         let bindings_table = &mut self.bindings[frequency as usize];
-        let (existing_binding_slice, existing_binding_slice_2) =
-            bindings_table.split_at_mut(slot as usize + 1);
-        let existing_binding = existing_binding_slice.last_mut().unwrap();
-        let existing_binding_2 = existing_binding_slice_2.first_mut().unwrap();
+        let existing_binding = &mut bindings_table[slot as usize];
 
-        let identical =
-            existing_binding == &internal_binding && existing_binding == &internal_binding_2;
+        let identical = existing_binding == &internal_binding;
 
         if !identical {
             self.dirty.insert(DirtyBindGroups::from(frequency));
             *existing_binding = (&internal_binding).into();
-            *existing_binding_2 = (&internal_binding_2).into();
         }
-        identical
     }
 
     pub(crate) fn clear_all_bindings(&mut self, frequency: gpu::BindingFrequency) {

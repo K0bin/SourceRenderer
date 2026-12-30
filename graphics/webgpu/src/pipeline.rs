@@ -62,7 +62,7 @@ impl WebGPUShader {
             gpu::NON_BINDLESS_SET_COUNT as usize] = Default::default();
         for (set_index, bindings) in shader.resources.iter().enumerate() {
             for binding in bindings {
-                let mut binding_info = WebGPUBindGroupEntryInfo {
+                let binding_info = WebGPUBindGroupEntryInfo {
                     name: binding.name.clone(),
                     shader_stage: match shader.shader_type {
                         gpu::ShaderType::VertexShader => web_sys::gpu_shader_stage::VERTEX,
@@ -325,15 +325,9 @@ impl WebGPUGraphicsPipeline {
         if let Some(fs) = info.fs.as_ref() {
             for (set_index, shader_set) in fs.shader.bindings.iter().enumerate() {
                 let set = &mut bind_group_layout_keys[set_index];
-                let push_const_binding_offset =
-                    if set_index == gpu::BindingFrequency::VeryFrequent as usize {
-                        2
-                    } else {
-                        0
-                    };
                 for binding in shader_set {
                     let existing_binding_option = set.iter_mut().find(|existing_binding| {
-                        existing_binding.index == binding.index + push_const_binding_offset
+                        existing_binding.index == binding.index
                     });
                     if let Some(existing_binding) = existing_binding_option {
                         assert_eq!(existing_binding.resource_type, binding.resource_type);
@@ -349,7 +343,6 @@ impl WebGPUGraphicsPipeline {
                         existing_binding.shader_stage |= binding.shader_stage;
                     } else {
                         let mut adjusted_binding = binding.clone();
-                        adjusted_binding.index += push_const_binding_offset;
                         adjusted_binding.has_dynamic_offset = match binding.resource_type {
                             gpu::ResourceType::UniformBuffer => {
                                 let dynamic = uniform_dynamic_offsets_count
