@@ -6,7 +6,7 @@ use crate::{
 use bitflags::bitflags;
 use js_sys::JsNullable;
 use smallvec::SmallVec;
-use sourcerenderer_core::gpu;
+use sourcerenderer_core::{align_up_32, gpu};
 use std::marker::PhantomData;
 use std::{collections::HashMap, hash::Hash, ops::Deref};
 use std::rc::Rc;
@@ -93,7 +93,9 @@ impl WebGPUBindGroupLayout {
                     let buffer_binding = GpuBufferBindingLayout::new();
                     buffer_binding.set_type(GpuBufferBindingType::Uniform);
                     buffer_binding.set_has_dynamic_offset(binding.has_dynamic_offset);
-                    buffer_binding.set_min_binding_size(binding.struct_size);
+                    // Align to 16 bytes (vec4) because WebGPU requires us to include the alignment here.
+                    // Just assume the worst.
+                    buffer_binding.set_min_binding_size(align_up_32(binding.struct_size, 16));
                     entry.set_buffer(&buffer_binding);
                 }
                 gpu::ResourceType::StorageBuffer => {
@@ -104,7 +106,9 @@ impl WebGPUBindGroupLayout {
                         GpuBufferBindingType::ReadOnlyStorage
                     });
                     buffer_binding.set_has_dynamic_offset(binding.has_dynamic_offset);
-                    buffer_binding.set_min_binding_size(binding.struct_size);
+                    // Align to 16 bytes (vec4) because WebGPU requires us to include the alignment here.
+                    // Just assume the worst.
+                    buffer_binding.set_min_binding_size(align_up_32(binding.struct_size, 16));
                     entry.set_buffer(&buffer_binding);
                 }
                 gpu::ResourceType::StorageTexture => {
