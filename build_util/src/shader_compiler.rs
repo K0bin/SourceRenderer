@@ -1557,8 +1557,8 @@ fn compile_shader_naga(shader_name: &str, spirv: &[u8]) -> Result<String, ()> {
     let mut validator = Validator::new(ValidationFlags::all(), Capabilities::empty());
     let module_info = validator.validate(&module).map_err(|e| {
         warn!(
-            "Error validating module when compiling WGSL: {} - {}",
-            shader_name, e
+            "Error validating module when compiling WGSL: {} - {}, {:?}",
+            shader_name, &e, &e,
         );
         ()
     })?;
