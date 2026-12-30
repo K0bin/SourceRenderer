@@ -13,7 +13,7 @@ use crate::graphics::*;
 use log::trace;
 use smallvec::SmallVec;
 use sourcerenderer_core::gpu::{TexturePlane, TextureSwizzle};
-use sourcerenderer_core::{Vec2, Vec3, Vec4};
+use sourcerenderer_core::{HalfVec3, HalfVec3A, Vec2, Vec3, Vec4};
 
 struct DelayedAsset {
     fence: QueueFenceValue,
@@ -46,6 +46,9 @@ bitflags! {
 fn std430_align<T : 'static>() -> usize {
     if TypeId::of::<T>() == TypeId::of::<Vec3>() {
         return std::mem::size_of::<Vec3A>().max(std::mem::align_of::<Vec3A>())
+    }
+    if TypeId::of::<T>() == TypeId::of::<HalfVec3>() {
+        return std::mem::size_of::<HalfVec3>().max(std::mem::align_of::<HalfVec3A>())
     }
 
     // Make sure vec2 gets aligned to 8
