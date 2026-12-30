@@ -104,7 +104,7 @@ impl GltfLoader {
                     } else {
                         attribute_flags |= mesh_attribute;
                     }
-                } else {
+                } else if semantic != Semantic::Positions {
                     log::warn!("Mesh contains unsupported semantic: {:?}", semantic);
                 }
             }
