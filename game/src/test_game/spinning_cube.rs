@@ -64,7 +64,7 @@ impl Plugin for SpinningCubePlugin {
                     ..Zeroable::zeroed()
                 },
                 SpinningCubeVertex {
-                    normal: Vec3::new(1.0f32, 0.0f32, -1.0f32),
+                    normal: Vec3::new(0.0f32, 0.0f32, -1.0f32),
                     tex_coord: HalfVec2::new_from_f32(1.0, 0.0),
                     ..Zeroable::zeroed()
                 },
