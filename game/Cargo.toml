@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [features]
-default = ["uni_project"]
+default = ["test_game"]
 uni_project = []
 test_game = []
 
