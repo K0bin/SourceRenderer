@@ -36,7 +36,7 @@ export async function fetchAssetHead(path: string): Promise<number> {
     }
     const contentLength = response.headers.get("Content-Length");
     if (contentLength === null) {
-        throw new Error("No content-length header");
+        return 0;
     }
     return Number.parseInt(contentLength);
 }

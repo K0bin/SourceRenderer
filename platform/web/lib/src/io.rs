@@ -34,7 +34,7 @@ static FILE_LENGTH_CACHE: LazyLock<async_lock::Mutex<HashMap<String, usize>>> =
 impl WebFetchFile {
     async fn new<P: AsRef<Path> + Send>(path: P) -> IOResult<Self> {
         let uri = path.as_ref().to_str().unwrap();
-        let length = Self::fetch_file_length_cached(uri).await? as usize;
+        let length = Self::fetch_file_length_cached(uri).await?;
 
         let data = if length <= MAX_NON_RANGED_FETCH && length != 0 {
             let fetched_data = Self::fetch(uri).await?;
@@ -59,22 +59,7 @@ impl WebFetchFile {
         let length = future
             .await
             .map_err(|js_val| {
-                let response_code_opt = js_val.as_f64();
-                if response_code_opt.is_none() {
-                    IOError::new(ErrorKind::Other, format!("Response code: {:?}", js_val))
-                } else {
-                    let response_code = response_code_opt.unwrap() as u32;
-                    match response_code {
-                        404 => IOError::new(
-                            ErrorKind::NotFound,
-                            format!("Response code: {}", response_code),
-                        ),
-                        _ => IOError::new(
-                            ErrorKind::Other,
-                            format!("Response code: {}", response_code),
-                        ),
-                    }
-                }
+                IOError::new(ErrorKind::Other, format!("JS Error from HEAD fetch: {:?}", js_val))
             })?
             .as_f64()
             .ok_or_else(|| IOError::new(ErrorKind::Other, "Wrong JS type"))?;
