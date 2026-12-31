@@ -229,7 +229,7 @@ unsafe extern "C" fn spirv_cross_error_callback(userdata: *mut c_void, error: *c
 
 fn read_metadata(
     spirv: &[u8],
-    spirv_hash: String,
+    glsl_hash: String,
     shader_name: &str,
     shader_type: gpu::ShaderType,
 ) -> gpu::PackedShader {
@@ -725,7 +725,7 @@ fn read_metadata(
         .for_each(|set| set.sort_by_key(|r| r.binding));
 
     gpu::PackedShader {
-        source_hash: spirv_hash,
+        source_hash: glsl_hash,
         push_constant_size,
         resources: resources.map(|r| r.into_boxed_slice()),
         shader_type,
@@ -1296,6 +1296,36 @@ pub fn compile_shader(
         output_shading_languages.remove(ShadingLanguage::Hlsl);
     }
 
+    let glsl_opt = std::fs::read(file_path);
+    let glsl_hash: String;
+    if let Ok(glsl) = glsl_opt {
+        glsl_hash = glsl.digest();
+
+        if output_file_type == CompiledShaderFileType::Packed {
+            let existing_shader = read_packed_shader_file(
+                file_path,
+                output_dir,
+                output_shading_languages,
+            );
+            if let Ok(existing_shader) = existing_shader {
+                let mut has_all_langs = true;
+                has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Air) || !existing_shader.shader_air.is_empty();
+                has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Dxil) || !existing_shader.shader_dxil.is_empty();
+                has_all_langs &= !output_shading_languages.contains(ShadingLanguage::SpirV) || !existing_shader.shader_spirv.is_empty();
+                has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Wgsl) || !existing_shader.shader_wgsl.is_empty();
+                has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Msl);
+                has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Hlsl);
+                has_all_langs &= !output_shading_languages.contains(ShadingLanguage::SpirVPreprocessedForWgsl);
+                if existing_shader.source_hash == glsl_hash && !glsl_hash.is_empty() && has_all_langs {
+                    return;
+                }
+            }
+        }
+    } else {
+        log::warn!("Failed to read shader file for computing hash. {:?}", file_path);
+        glsl_hash = String::new();
+    }
+
     info!(
         "Compiling shader: {:?}, file type: {:?}, shading langs: {:?}",
         file_path, output_file_type, output_shading_languages
@@ -1357,31 +1387,7 @@ pub fn compile_shader(
     }
     let spirv_bytecode = spirv_bytecode_res.unwrap();
 
-    let spirv_hash = spirv_bytecode.digest();
-
-    if output_file_type == CompiledShaderFileType::Packed {
-        let existing_shader = read_packed_shader_file(
-            file_path,
-            output_dir,
-            output_shading_languages,
-        );
-        if let Ok(existing_shader) = existing_shader {
-            let mut has_all_langs = true;
-            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Air) || !existing_shader.shader_air.is_empty();
-            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Dxil) || !existing_shader.shader_dxil.is_empty();
-            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::SpirV) || !existing_shader.shader_spirv.is_empty();
-            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Wgsl) || !existing_shader.shader_wgsl.is_empty();
-            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Msl);
-            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::Hlsl);
-            has_all_langs &= !output_shading_languages.contains(ShadingLanguage::SpirVPreprocessedForWgsl);
-            if existing_shader.source_hash == spirv_hash && has_all_langs {
-                log::info!("Skipping shader {:?} because it has not changed.", &file_path);
-                return;
-            }
-        }
-    }
-
-    let mut metadata = read_metadata(&spirv_bytecode, spirv_hash, shader_name, shader_type);
+    let mut metadata = read_metadata(&spirv_bytecode, glsl_hash, shader_name, shader_type);
 
     if output_shading_languages.contains(ShadingLanguage::Msl) {
         if output_file_type == CompiledShaderFileType::Packed {
