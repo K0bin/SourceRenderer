@@ -562,15 +562,6 @@ impl AssetIntegrator {
                     metalness_factor,
                 }
             }
-            MaterialData::VolumePbr {
-                albedo_texture_path, roughness_texture_path, metalness_texture_path
-            } => {
-                RendererMaterial::VolumePbr {
-                    albedo_texture: asset_manager.get_or_reserve_handle(&albedo_texture_path, AssetType::Texture).into(),
-                    roughness_texture: asset_manager.get_or_reserve_handle(&roughness_texture_path, AssetType::Texture).into(),
-                    metalness_texture: asset_manager.get_or_reserve_handle(&metalness_texture_path, AssetType::Texture).into(),
-                }
-            }
         }
     }
 

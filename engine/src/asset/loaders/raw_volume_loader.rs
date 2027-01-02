@@ -203,12 +203,13 @@ impl AssetLoader for RawVolumeLoader {
         manager.add_asset_data(&mesh_path, AssetData::Mesh(mesh), priority);
 
         let albedo_path = format!("{}_albedo", file.path());
-        let roughness_path = format!("{}_roughness", file.path());
-        let metalness_path = format!("{}_metalness", file.path());
-        let material = MaterialData::VolumePbr {
-            albedo_texture_path: albedo_path,
-            roughness_texture_path: roughness_path,
-            metalness_texture_path: metalness_path,
+        let occlusion_roughness_metalness_path = format!("{}_occlusion_roughness_metalness", file.path());
+        let material = MaterialData::GltfPbr {
+            albedo_texture_path: Some(albedo_path),
+            occlusion_roughness_metalness_texture_path: Some(occlusion_roughness_metalness_path),
+            albedo_color: U8Vec4::new(255, 255, 255, 255),
+            roughness_factor: 1.0f32,
+            metalness_factor: 1.0f32,
         };
         let material_path = format!("{}_material", file.path());
         manager.add_asset_data(&material_path, AssetData::Material(material), priority);

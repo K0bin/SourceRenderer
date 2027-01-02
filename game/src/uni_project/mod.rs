@@ -2,6 +2,7 @@ mod uni_project_plugin;
 #[cfg(not(target_arch = "wasm32"))]
 mod ui;
 
+use bevy_math::U8Vec4;
 use sourcerenderer_core::{Matrix4, Vec3, Vec4};
 use sourcerenderer_engine::asset::MaterialData;
 pub use uni_project_plugin::*;
@@ -46,12 +47,13 @@ pub(crate) fn mesh_scale(index: usize) -> Vec3 {
 
 fn make_volume_material(path: &str) -> MaterialData {
     let albedo_path = format!("{}_albedo", path);
-    let roughness_path = format!("{}_roughness", path);
-    let metalness_path = format!("{}_metalness", path);
+    let occlusion_roughness_metalness_path = format!("{}_occlusion_roughness_metalness", path);
 
-    MaterialData::VolumePbr {
-        albedo_texture_path: albedo_path,
-        roughness_texture_path: roughness_path,
-        metalness_texture_path: metalness_path,
+    MaterialData::GltfPbr {
+        albedo_texture_path: Some(albedo_path),
+        occlusion_roughness_metalness_texture_path: Some(occlusion_roughness_metalness_path),
+        albedo_color: U8Vec4::new(255, 255, 255, 255),
+        roughness_factor: 1.0f32,
+        metalness_factor: 1.0f32,
     }
 }

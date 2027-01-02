@@ -45,11 +45,6 @@ pub enum MaterialData {
         roughness_factor: f32,
         metalness_factor: f32,
     },
-    VolumePbr {
-        albedo_texture_path: String,
-        roughness_texture_path: String,
-        metalness_texture_path: String,
-    }
 }
 
 #[derive(Clone)]

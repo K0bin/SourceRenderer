@@ -5,8 +5,8 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::Commands;
 use bevy_ecs::resource::Resource;
 use bevy_ecs::system::Query;
-use bevy_math::Affine3A;
-use bytemuck::box_bytes_of;
+use bevy_math::{Affine3A, U8Vec4};
+use bytemuck::{box_bytes_of, BoxBytes};
 use sourcerenderer_core::gpu::{Format, SampleCount, TextureDimension, TextureInfo, TextureUsage};
 use sourcerenderer_engine::asset::{AssetData, AssetHandle, AssetLoadPriority, AssetManager, AssetManagerECSResource, AssetType, TextureData, TextureHandle};
 use sourcerenderer_engine::dear_imgui_rs::{ChildWindow, ColorEditFlags, Condition, ListBox};
@@ -364,12 +364,10 @@ fn import_materials_ui_system(
         asset_manager.add_asset_data(&material_path, AssetData::Material(make_volume_material(&material_path)), AssetLoadPriority::High);
 
         let albedo_path = format!("{}_albedo", &material_path);
-        let roughness_path = format!("{}_roughness", &material_path);
-        let metalness_path = format!("{}_metalness", &material_path);
+        let occlusion_roughness_metalness_path = format!("{}_occlusion_roughness_metalness", &material_path);
 
         let _ = asset_manager.get_or_reserve_handle(&albedo_path, AssetType::Texture);
-        let _ = asset_manager.get_or_reserve_handle(&roughness_path, AssetType::Texture);
-        let _ = asset_manager.get_or_reserve_handle(&metalness_path, AssetType::Texture);
+        let _ = asset_manager.get_or_reserve_handle(&occlusion_roughness_metalness_path, AssetType::Texture);
 
         let material_ui = if material_path != "default0" {
             MaterialUIState::default()
@@ -378,9 +376,16 @@ fn import_materials_ui_system(
         };
 
         const TEXTURE_WIDTH: u32 = 128;
-        update_texture(&albedo_path, TEXTURE_WIDTH, 4, &material_ui.albedo, &asset_manager);
-        update_texture(&roughness_path, TEXTURE_WIDTH, 1, &material_ui.roughness, &asset_manager);
-        update_texture(&metalness_path, TEXTURE_WIDTH, 1, &material_ui.metalness, &asset_manager);
+        let mut albedo_data = Vec::<u8>::with_capacity(4 * TEXTURE_WIDTH as usize);
+        albedo_data.resize(4 * TEXTURE_WIDTH as usize, 0);
+        build_texture_data(TEXTURE_WIDTH, &material_ui.albedo, 4, &mut albedo_data[..], 4);
+        update_texture(&albedo_path, TEXTURE_WIDTH, albedo_data, &asset_manager);
+
+        let mut occlusion_roughness_metalness_data = Vec::<u8>::with_capacity(4 * TEXTURE_WIDTH as usize);
+        occlusion_roughness_metalness_data.resize(4 * TEXTURE_WIDTH as usize, 0);
+        build_texture_data(TEXTURE_WIDTH, &material_ui.roughness, 1, &mut occlusion_roughness_metalness_data[1..], 4);
+        build_texture_data(TEXTURE_WIDTH, &material_ui.metalness, 1, &mut occlusion_roughness_metalness_data[2..], 4);
+        update_texture(&occlusion_roughness_metalness_path, TEXTURE_WIDTH, occlusion_roughness_metalness_data, &asset_manager);
         state.materials.insert(material_path, material_ui);
     }
 }
@@ -462,26 +467,34 @@ fn materials_ui_system(
                     let mut delete = false;
                     if let Some(material) = state.materials.get_mut(&material_path) {
                         let albedo_path = format!("{}_albedo", material_path);
-                        let roughness_path = format!("{}_roughness", material_path);
-                        let metalness_path = format!("{}_metalness", material_path);
+                        let occlusion_roughness_metalness_path = format!("{}_occlusion_roughness_metalness", material_path);
 
                         let albedo_handle: TextureHandle = asset_manager.get_or_reserve_handle(&albedo_path, AssetType::Texture).into();
-                        let roughness_handle: TextureHandle = asset_manager.get_or_reserve_handle(&roughness_path, AssetType::Texture).into();
-                        let metalness_handle: TextureHandle = asset_manager.get_or_reserve_handle(&metalness_path, AssetType::Texture).into();
+                        let occlusion_roughness_metalness_handle: TextureHandle = asset_manager.get_or_reserve_handle(&occlusion_roughness_metalness_path, AssetType::Texture).into();
 
                         const TEXTURE_WIDTH: u32 = 128;
                         ui.text("Albedo:");
                         if color_gradient(ui,false, &mut material.albedo.positions, &mut material.albedo.values,
-                                          &format!("albedo{:?}", material_path), albedo_handle) {
-                            update_texture(&albedo_path, TEXTURE_WIDTH, 4, &material.albedo, &asset_manager);
+                                          &format!("albedo{:?}", material_path)) {
+                            let mut data = Vec::<u8>::with_capacity(std::mem::size_of::<U8Vec4>() * TEXTURE_WIDTH as usize);
+                            data.resize(std::mem::size_of::<U8Vec4>() * TEXTURE_WIDTH as usize, 0);
+                            build_texture_data(TEXTURE_WIDTH, &material.albedo, 4, &mut data, 4);
+                            update_texture(&albedo_path, TEXTURE_WIDTH, data, &asset_manager);
                         }
+                        let mut roughness_metalness_changed = false;
                         ui.text("Roughness:");
-                        if color_gradient(ui, true, &mut material.roughness.positions, &mut material.roughness.values, &format!("roughness{:?}", material_path), roughness_handle) {
-                            update_texture(&roughness_path, TEXTURE_WIDTH, 1, &material.roughness, &asset_manager);
-                        }
+                        roughness_metalness_changed |= color_gradient(ui, true, &mut material.roughness.positions, &mut material.roughness.values, &format!("roughness{:?}", material_path));
+
                         ui.text("Metalness:");
-                        if color_gradient(ui, true, &mut material.metalness.positions, &mut material.metalness.values, &format!("metalness{:?}", material_path), metalness_handle) {
-                            update_texture(&metalness_path, TEXTURE_WIDTH, 1, &material.metalness, &asset_manager);
+                        roughness_metalness_changed |= color_gradient(ui, true, &mut material.metalness.positions, &mut material.metalness.values, &format!("metalness{:?}", material_path));
+
+                        if roughness_metalness_changed {
+                            let mut data = Vec::<u8>::with_capacity(std::mem::size_of::<U8Vec4>() * TEXTURE_WIDTH as usize);
+                            data.resize(std::mem::size_of::<U8Vec4>() * TEXTURE_WIDTH as usize, 0);
+
+                            build_texture_data(TEXTURE_WIDTH, &material.roughness, 1, &mut data[1..], 4);
+                            build_texture_data(TEXTURE_WIDTH, &material.metalness, 1, &mut data[2..], 4);
+                            update_texture(&occlusion_roughness_metalness_path, TEXTURE_WIDTH, data, &asset_manager);
                         }
 
                         // TODO: Rate limit updates
@@ -539,14 +552,56 @@ fn srgb_to_linear(srgb_color: [f32; 4]) -> [f32; 4] {
     linear_color
 }
 
-fn color_gradient<const STEPS: usize>(ui: &dear_imgui_rs::Ui, greyscale: bool, positions: &mut [f32; STEPS], colors: &mut [[f32; 4]; STEPS], imgui_label_internal: &str, texture_handle: TextureHandle) -> bool {
+fn color_gradient<const STEPS: usize>(ui: &dear_imgui_rs::Ui, greyscale: bool, positions: &mut [f32; STEPS], colors: &mut [[f32; 4]; STEPS], imgui_label_internal: &str) -> bool {
     let space = unsafe { ui.style() }.item_spacing()[0];
     let size = (ui.content_region_avail()[0] - ((STEPS - 1) as f32 * space)) * (1.0f32 / (STEPS as f32));
 
-    let asset_handle: AssetHandle = texture_handle.into();
-    let imgui_texture_id = dear_imgui_rs::TextureId::new(asset_handle.index());
-    let imgui_texture_ref = dear_imgui_rs::TextureRef::from(imgui_texture_id);
-    ui.image(imgui_texture_ref, [ui.content_region_avail()[0], ui.frame_height() * 2.0f32]);
+    let cursor_pos = ui.cursor_screen_pos();
+    let draw_list = ui.get_window_draw_list();
+    let preview_size = [ui.content_region_avail()[0], ui.frame_height() * 2.0f32];
+    let preview_step_size = preview_size[0] / (STEPS as f32);
+    for i in 0..=STEPS {
+        let mut pos = 0.0f32;
+        let mut next_pos = 1.0f32;
+
+        let mut color = [0.0f32; 4];
+        let mut next_color = [0.0f32; 4];
+
+        if i == 0 {
+            next_pos = positions[0];
+            color = colors[0];
+            next_color = colors[0];
+        } else {
+            pos = positions[i - 1];
+            color = colors[i - 1];
+            next_color = colors[i - 1];
+            if i < STEPS {
+                next_pos = positions[i];
+                next_color = colors[i];
+            }
+        }
+
+        if greyscale {
+            color[0] = color[0];
+            color[1] = color[0];
+            color[2] = color[0];
+            color[3] = color[0];
+            next_color[0] = next_color[0];
+            next_color[1] = next_color[0];
+            next_color[2] = next_color[0];
+            next_color[3] = next_color[0];
+        }
+
+        draw_list.add_rect_filled_multicolor(
+            [cursor_pos[0] + pos * preview_size[0], cursor_pos[1]],
+            [cursor_pos[0] + next_pos * preview_size[0], cursor_pos[1] + preview_size[1]],
+            color,
+            next_color,
+            next_color,
+            color,
+        );
+    }
+    ui.dummy(preview_size);
 
     let mut changed = false;
 
@@ -594,10 +649,7 @@ fn color_gradient<const STEPS: usize>(ui: &dear_imgui_rs::Ui, greyscale: bool, p
     changed
 }
 
-fn update_texture(path: &str, width: u32, components: usize, colors: &Colors<TEXTURE_GRADIENT_STEPS>, asset_manager: &Arc<AssetManager>) {
-    let data = build_texture_data::<TEXTURE_GRADIENT_STEPS>(width, &colors.positions, components, &colors.values);
-    let data_bytemuck = box_bytes_of(data);
-
+fn update_texture(path: &str, width: u32, data: Vec<u8>, asset_manager: &Arc<AssetManager>) {
     asset_manager.add_asset_data(
         path,
         AssetData::Texture(TextureData {
@@ -611,32 +663,29 @@ fn update_texture(path: &str, width: u32, components: usize, colors: &Colors<TEX
                 samples: SampleCount::Samples1,
                 usage: TextureUsage::SAMPLED | TextureUsage::INITIAL_COPY,
                 supports_srgb: true,
-                format: match components {
-                    1 => Format::R8UNorm,
-                    4 => Format::RGBA8UNorm,
-                    _ => unreachable!()
-                }
+                format: Format::RGBA8UNorm,
             },
-            data: SmallVec::from([data_bytemuck])
+            data: SmallVec::from([box_bytes_of(data.into_boxed_slice())])
         }),
         AssetLoadPriority::High
     );
 }
 
 
-fn build_texture_data<const STEPS: usize>(width: u32, positions: &[f32; STEPS], components: usize, colors: &[[f32; 4]; STEPS]) -> Box<[u8]> {
-    let mut data = Vec::<u8>::with_capacity((width as usize) * components);
+fn build_texture_data<const STEPS: usize>(width: u32, colors: &Colors<STEPS>, components: usize, output_data: &mut [u8], output_stride: usize) {
+    assert!(output_data.len() >= ((width - 1) as usize) * output_stride + components);
+    assert!(output_stride >= components);
     let mut start_pos_index = 0usize;
 
-    let linear_colors: [[f32; 4]; STEPS] = colors.map(|color| srgb_to_linear(color));
+    let linear_colors: [[f32; 4]; STEPS] = colors.values.map(|color| srgb_to_linear(color));
 
-    for i in 0..width {
+    for i in 0..(width as usize) {
         let pos = (i as f32) / (width as f32);
-        if start_pos_index != STEPS - 2 && pos >= positions[start_pos_index + 1] {
+        if start_pos_index != STEPS - 2 && pos >= colors.positions[start_pos_index + 1] {
             start_pos_index += 1;
         }
-        let start_position = positions[start_pos_index];
-        let end_position = positions[start_pos_index + 1];
+        let start_position = colors.positions[start_pos_index];
+        let end_position = colors.positions[start_pos_index + 1];
         let start_color = linear_colors[start_pos_index];
         let end_color = linear_colors[start_pos_index + 1];
 
@@ -645,9 +694,8 @@ fn build_texture_data<const STEPS: usize>(width: u32, positions: &[f32; STEPS], 
             let mut color_component_float = start_color[j] * (1.0f32 - lerp_pos);
             color_component_float += end_color[j] * lerp_pos;
             let color_component_u8 = (color_component_float * 255.0f32) as u8;
-            data.push(color_component_u8);
+            output_data[i * output_stride + j] = color_component_u8;
         }
     }
-    data.into_boxed_slice()
 }
 

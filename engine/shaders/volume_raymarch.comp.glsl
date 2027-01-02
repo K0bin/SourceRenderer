@@ -31,8 +31,7 @@ layout (push_constant, std430) uniform Params {
 
 layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 0) uniform texture3D densityMap;
 layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 1) uniform texture2D albedoTransferFunction;
-layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 2) uniform texture2D roughnessTransferFunction;
-layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 3) uniform texture2D metalnessTransferFunction;
+layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 2) uniform texture2D occlusionRoughnessMetalnessTransferFunction;
 layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 4) uniform textureCube envMapDiffuse;
 layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 5) uniform textureCube envMapSpecular;
 layout (set = DESCRIPTOR_SET_VERY_FREQUENT, binding = 6, rgba16f) uniform writeonly image2D outImage;
@@ -191,12 +190,13 @@ float densityToSigma(float density) {
 
 RayTracingMaterial sampleMaterial(float density, vec3 gradient) {
     vec4 albedoAndAlpha = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(density, 0.0), 0.0);
+    vec4 occlusionRoughnessMetalness = textureLod(sampler2D(occlusionRoughnessMetalnessTransferFunction, samplerLinear), vec2(density, 0.0), 0.0);
 
     RayTracingMaterial material;
     material.albedo = albedoAndAlpha.rgb;
     material.alpha = albedoAndAlpha.a;
-    material.roughness = textureLod(sampler2D(roughnessTransferFunction, samplerLinear), vec2(density, 0.0), 0.0).r;
-    material.metalness = textureLod(sampler2D(metalnessTransferFunction, samplerLinear), vec2(density, 0.0), 0.0).r;
+    material.roughness = occlusionRoughnessMetalness.g;
+    material.metalness = occlusionRoughnessMetalness.b;
     return material;
 }
 

@@ -29,8 +29,7 @@ layout (push_constant, std430) uniform Params {
 
 layout (set = DESCRIPTOR_SET_FREQUENT, binding = 0) uniform texture3D densityMap;
 layout (set = DESCRIPTOR_SET_FREQUENT, binding = 1) uniform texture2D albedoTransferFunction;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 2) uniform texture2D roughnessTransferFunction;
-layout (set = DESCRIPTOR_SET_FREQUENT, binding = 3) uniform texture2D metalnessTransferFunction;
+layout (set = DESCRIPTOR_SET_FREQUENT, binding = 2) uniform texture2D occlusionRoughnessMetalnessTexture;
 layout (set = DESCRIPTOR_SET_FREQUENT, binding = 4) uniform textureCube envMapDiffuse;
 layout (set = DESCRIPTOR_SET_FREQUENT, binding = 5) uniform textureCube envMapSpecular;
 layout (set = DESCRIPTOR_SET_FREQUENT, binding = 6) uniform texture2D integrationLUT;
@@ -152,8 +151,9 @@ vec4 shadeFragment(float densityNormalized, vec3 worldPosition, vec3 normal, out
     vec4 albedoAndAlpha = textureLod(sampler2D(albedoTransferFunction, samplerLinear), vec2(densityNormalized, 0.0), 0.0);
     vec3 albedo = albedoAndAlpha.rgb;
     float alpha = albedoAndAlpha.a;
-    float roughness = textureLod(sampler2D(roughnessTransferFunction, samplerLinear), vec2(densityNormalized, 0.0), 0.0).r;
-    float metalness = textureLod(sampler2D(metalnessTransferFunction, samplerLinear), vec2(densityNormalized, 0.0), 0.0).r;
+    vec4 occlusionRoughnessMetalness = textureLod(sampler2D(occlusionRoughnessMetalnessTexture, samplerLinear), vec2(densityNormalized, 0.0), 0.0);
+    float roughness = occlusionRoughnessMetalness.g;
+    float metalness = occlusionRoughnessMetalness.b;
 
     vec3 radiance = vec3(0.0);
 

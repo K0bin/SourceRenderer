@@ -36,11 +36,6 @@ pub enum RendererMaterial {
         roughness_factor: f32,
         metalness_factor: f32,
     },
-    VolumePbr {
-        albedo_texture: TextureHandle,
-        roughness_texture: TextureHandle,
-        metalness_texture: TextureHandle,
-    },
 }
 
 impl RendererMaterial {
@@ -73,27 +68,6 @@ impl RendererMaterial {
                 bit_pos -= BITS_PER_TEXTURE;
                 let occlusion_roughness_metalness_tex_index = get_tex_index(*occlusion_roughness_metalness_texture);
                 sort_index |= (occlusion_roughness_metalness_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos;
-            },
-
-            RendererMaterial::VolumePbr {
-                albedo_texture, roughness_texture, metalness_texture,
-                ..
-            } => {
-                enum_index = 1;
-
-                // 6 bits for the texture, packed right to left
-                let mut bit_pos = 64;
-                const BITS_PER_TEXTURE: u64 = 6;
-
-                bit_pos -= BITS_PER_TEXTURE;
-                let albedo_tex_index = get_tex_index(Some(*albedo_texture));
-                sort_index |= (albedo_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos;
-                bit_pos -= BITS_PER_TEXTURE;
-                let roughness_tex_index = get_tex_index(Some(*roughness_texture));
-                sort_index |= (roughness_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos;
-                bit_pos -= BITS_PER_TEXTURE;
-                let metalness_tex_index = get_tex_index(Some(*metalness_texture));
-                sort_index |= (metalness_tex_index % ((BITS_PER_TEXTURE << 6) - 1)) << bit_pos;
             },
         }
         sort_index >>= 4;

@@ -185,12 +185,12 @@ impl RaymarchingPass {
 
         let material = material_opt.unwrap();
         match material {
-            RendererMaterial::VolumePbr {
+            RendererMaterial::GltfPbr {
                 albedo_texture: albedo_texture_handle,
-                roughness_texture: roughness_texture_handle,
-                metalness_texture: metalness_texture_handle,
+                occlusion_roughness_metalness_texture: occlusion_roughness_metalness_texture_handle,
+                albedo_color, metalness_factor, roughness_factor,
             } => {
-                let albedo_texture = assets.get_texture_opt(*albedo_texture_handle)
+                let albedo_texture = albedo_texture_handle.and_then(|handle| assets.get_texture_opt(handle))
                     .unwrap_or(assets.get_placeholder_texture_white());
                 cmd_buffer.bind_sampling_view(
                     BindingFrequency::VeryFrequent,
@@ -199,23 +199,24 @@ impl RaymarchingPass {
                     TextureLayout::Sampled,
                 );
 
-                let roughness_texture = assets.get_texture_opt(*roughness_texture_handle)
+                let occlusion_roughness_metalness_texture = occlusion_roughness_metalness_texture_handle.and_then(|handle| assets.get_texture_opt(handle))
                     .unwrap_or(assets.get_placeholder_texture_white());
                 cmd_buffer.bind_sampling_view(
                     BindingFrequency::VeryFrequent,
                     2u32,
-                    &roughness_texture.view,
+                    &occlusion_roughness_metalness_texture.view,
                     TextureLayout::Sampled,
                 );
 
-                let metalness_texture = assets.get_texture_opt(*metalness_texture_handle)
-                    .unwrap_or(assets.get_placeholder_texture_white());
-                cmd_buffer.bind_sampling_view(
-                    BindingFrequency::VeryFrequent,
-                    3u32,
-                    &metalness_texture.view,
-                    TextureLayout::Sampled,
-                );
+                if albedo_color.x != 255 || albedo_color.y != 255 || albedo_color.z != 255 || albedo_color.w != 255 {
+                    log::warn!("Material color is not supported.");
+                }
+                if (1.0f32 - roughness_factor).abs() > f32::EPSILON {
+                    log::warn!("Roughness factor is not supported.");
+                }
+                if (1.0f32 - metalness_factor).abs() > f32::EPSILON {
+                    log::warn!("Metalness factor is not supported.");
+                }
             },
             _ => panic!("Unexpected material"),
         }
